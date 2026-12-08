@@ -150,14 +150,14 @@ function renderSpaces() {
   btn.hidden = !on;
   if (on) {
     btn.querySelector('span').textContent = sp.name;
-    btn.title = `${sp.name} · ${sp.profileName} profile — click to switch spaces (${navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+'}1–9)`;
+    btn.title = `${sp.name} · ${sp.profileName} profile — click to switch blocks (${navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+'}1–9)`;
   }
   $('#sbSpace').hidden = !on;
   if (on) $('#sbSpace').innerHTML = `<i></i><b>${esc(sp.name)}</b>${(state.profiles || []).length > 1 && sp.profileName !== sp.name ? `<span>${esc(sp.profileName)}</span>` : ''}`;
   $('#sbSpaces').hidden = !on;
   if (on) $('#sbSpaces').innerHTML = list.map((x, i) => `<button class="sp-dot ${x.id === state.spaceId ? 'on' : ''}" data-space="${esc(x.id)}"
       style="--c:${SPACE_HEX[x.color] || SPACE_HEX.amber}" title="${esc(x.name)} (${esc(x.profileName)})${i < 9 ? ' — ' + (navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+') + (i + 1) : ''}">${esc((x.name || '?').trim().charAt(0).toUpperCase())}</button>`).join('')
-    + '<button class="sp-dot sp-add" data-newspace title="New space">+</button>';
+    + '<button class="sp-dot sp-add" data-newspace title="Create a block">+</button>';
 }
 $('#spaceBtn').onclick = () => { closeOverlays(); api.send('spacePicker'); };
 $('#spaceBtn').oncontextmenu = (e) => { e.preventDefault(); if (state.spaceId) api.send('spaceMenu', state.spaceId); };
@@ -716,26 +716,26 @@ function spacesSettingsHTML() {
   const spaceRows = state.spaces.map((sp) => `
     <div class="set sp-row" data-sp="${esc(sp.id)}">
       <div class="sp-colors">${Object.keys(SPACE_HEX).map(c => `<button class="sp-col ${sp.color === c ? 'on' : ''}" data-spcolor="${c}" style="--c:${SPACE_HEX[c]}" title="${c}"></button>`).join('')}</div>
-      <input class="sp-name" value="${esc(sp.name)}" maxlength="40" aria-label="Space name" spellcheck="false">
+      <input class="sp-name" value="${esc(sp.name)}" maxlength="40" aria-label="Block name" spellcheck="false">
       <select class="sp-prof" aria-label="Profile for ${esc(sp.name)}">${profs.map(p => `<option value="${esc(p.id)}" ${p.id === sp.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <span class="sp-count">${sp.count} tab${sp.count === 1 ? '' : 's'}</span>
-      ${state.spaces.length > 1 ? `<button class="ghost small sp-del" title="Delete space (its tabs move to your first space)">Delete</button>` : ''}
+      ${state.spaces.length > 1 ? `<button class="ghost small sp-del" title="Delete block (its tabs move to your first block)">Delete</button>` : ''}
     </div>`).join('');
   const profRows = profs.map((p) => `
     <div class="set pf-row" data-pf="${esc(p.id)}">
       <input class="pf-name" value="${esc(p.name)}" maxlength="40" aria-label="Profile name" spellcheck="false">
-      <span class="sp-count">${state.spaces.filter(s => s.profile === p.id).length} space${state.spaces.filter(s => s.profile === p.id).length === 1 ? '' : 's'}${p.id === 'default' ? ' · main profile' : ''}</span>
+      <span class="sp-count">${state.spaces.filter(s => s.profile === p.id).length} block${state.spaces.filter(s => s.profile === p.id).length === 1 ? '' : 's'}${p.id === 'default' ? ' · main profile' : ''}</span>
       ${p.id === 'default' ? '' : `<button class="ghost small danger pf-del" title="Delete this profile and its cookies and site data">Delete</button>`}
     </div>`).join('');
   return `
-    <h3 id="secSpaces">Spaces &amp; profiles</h3>
+    <h3 id="secSpaces">Blocks &amp; profiles</h3>
     <div class="card">
-      <div class="set col"><div class="lbl"><b>Spaces</b><span>Each space is its own set of tabs with its own color. Switch with the space buttons, ${navigator.platform.includes('Mac') ? '⌥⌘1–9 or ⌥⌘←/→' : 'Ctrl+Alt+1–9 or Ctrl+Alt+←/→'}, or swipe sideways on the vertical tab list. Pinned tabs stay pinned in their space, even after you quit.</span></div></div>
+      <div class="set col"><div class="lbl"><b>Blocks</b><span>Each block is its own set of tabs with its own color. Switch with the block buttons, ${navigator.platform.includes('Mac') ? '⌥⌘1–9 or ⌥⌘←/→' : 'Ctrl+Alt+1–9 or Ctrl+Alt+←/→'}, or swipe sideways on the vertical tab list. Pinned tabs stay pinned in their block, even after you quit.</span></div></div>
       ${spaceRows}
-      <div class="set"><div class="lbl"></div><button class="ghost" id="spAdd">+ New space</button></div>
+      <div class="set"><div class="lbl"></div><button class="ghost" id="spAdd">+ Create block</button></div>
     </div>
     <div class="card" style="margin-top:12px">
-      <div class="set col"><div class="lbl"><b>Profiles</b><span>A profile keeps its own logins, cookies and site data, so you can be signed in to different accounts in different spaces (for example Work and Personal). History and bookmarks are shared. Extensions run in the main profile.</span></div></div>
+      <div class="set col"><div class="lbl"><b>Profiles</b><span>A profile keeps its own logins, cookies and site data, so you can be signed in to different accounts in different blocks (for example Work and Personal). History and bookmarks are shared. Extensions run in the main profile.</span></div></div>
       ${profRows}
       <div class="set"><div class="lbl"></div><button class="ghost" id="pfAdd">+ New profile</button></div>
     </div>`;
@@ -780,7 +780,7 @@ const SET_ICONS = {
   about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>'
 };
 const setIcon = (t) => {
-  const k = /update/i.test(t) ? 'updates' : /spaces/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
+  const k = /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
     : /permission/i.test(t) ? 'permissions' : /privacy/i.test(t) ? 'privacy' : /security/i.test(t) ? 'security' : /download/i.test(t) ? 'downloads'
     : /clear|reset/i.test(t) ? 'clear' : 'about';
   return `<svg viewBox="0 0 24 24">${SET_ICONS[k]}</svg>`;

@@ -65,6 +65,7 @@ function load() {
     if (!data.profiles.some(p => p.id === 'default')) data.profiles.unshift({ id: 'default', name: 'Personal' });
     if (!Array.isArray(data.spaces) || !data.spaces.length) data.spaces = structuredClone(DEFAULTS.spaces);
     data.spaces.forEach(sp => { if (!data.profiles.some(p => p.id === sp.profile)) sp.profile = 'default'; });
+    data.spaces.forEach(sp => { const m = /^Space (\d+)$/.exec(sp.name || ''); if (m) sp.name = 'Block ' + m[1]; });   // spaces are now called blocks
     if (!Array.isArray(data.sessionTabs)) data.sessionTabs = [];
   } catch {
     data = structuredClone(DEFAULTS);

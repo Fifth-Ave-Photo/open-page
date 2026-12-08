@@ -364,7 +364,7 @@ function cycleSpace(state, dir) {
 function newSpace(state, opts = {}) {
   const list = spacesList();
   const used = new Set(list.map(x => x.color));
-  const sp = { id: newId('space'), name: opts.name || `Space ${list.length + 1}`,
+  const sp = { id: newId('space'), name: opts.name || `Block ${list.length + 1}`,
     color: opts.color || SPACE_COLORS.find(c => !used.has(c)) || SPACE_COLORS[list.length % SPACE_COLORS.length],
     profile: opts.profile || (state && !state.isPrivate ? profileOf(state.spaceId) : 'default') };
   store.setSpaces([...list, sp]);
@@ -449,7 +449,7 @@ function spacesChanged() { syncAll(); broadcast('settings', uiSettings()); build
 function spaceMenu(state, id) {
   const sp = spaceById(id); if (!sp) return;
   Menu.buildFromTemplate([
-    { label: 'Switch to This Space', enabled: state.spaceId !== id, click: () => switchSpace(state, id) },
+    { label: 'Switch to This Block', enabled: state.spaceId !== id, click: () => switchSpace(state, id) },
     { label: 'Rename / Edit…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secSpaces'), 350); } },
     { label: 'Color', submenu: SPACE_COLORS.map(c => ({ label: c[0].toUpperCase() + c.slice(1), type: 'radio', checked: sp.color === c, click: () => updateSpace(id, { color: c }) })) },
     { label: 'Profile', submenu: [
@@ -458,10 +458,10 @@ function spaceMenu(state, id) {
       { label: 'New Profile', click: () => { const p = newProfile(); updateSpace(id, { profile: p.id }); } }
     ] },
     { type: 'separator' },
-    { label: 'New Space', click: () => newSpace(state) },
-    { label: 'Delete Space', enabled: spacesList().length > 1, click: async () => {
-      const r = await dialog.showMessageBox(state.win, { type: 'question', buttons: ['Delete Space', 'Cancel'], defaultId: 1, cancelId: 1,
-        message: `Delete the space “${sp.name}”?`, detail: 'Its tabs move to your first space. Nothing else is deleted.' });
+    { label: 'Create Block', click: () => newSpace(state) },
+    { label: 'Delete Block', enabled: spacesList().length > 1, click: async () => {
+      const r = await dialog.showMessageBox(state.win, { type: 'question', buttons: ['Delete Block', 'Cancel'], defaultId: 1, cancelId: 1,
+        message: `Delete the block “${sp.name}”?`, detail: 'Its tabs move to your first block. Nothing else is deleted.' });
       if (r.response === 0) deleteSpace(id);
     } }
   ]).popup({ window: state.win });
@@ -471,8 +471,8 @@ function spacePicker(state) {
     ...spacesList().map((sp, i) => ({ label: sp.name, sublabel: (profilesList().find(p => p.id === sp.profile) || {}).name, type: 'radio', checked: state.spaceId === sp.id,
       accelerator: i < 9 ? `CmdOrCtrl+Alt+${i + 1}` : undefined, registerAccelerator: false, click: () => switchSpace(state, sp.id) })),
     { type: 'separator' },
-    { label: 'New Space', click: () => newSpace(state) },
-    { label: 'Edit Spaces & Profiles…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secSpaces'), 350); } }
+    { label: 'Create Block', click: () => newSpace(state) },
+    { label: 'Edit Blocks & Profiles…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secSpaces'), 350); } }
   ]).popup({ window: state.win });
 }
 
@@ -744,10 +744,10 @@ function tabMenu(state, id) {
     { label: tab.pinned ? 'Unpin Tab' : 'Pin Tab', click: () => setPinned(state, tab, !tab.pinned) },
     { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', click: () => { tab.muted = !tab.muted; wc.setAudioMuted(tab.muted); sync(state); } },
     { label: 'Bookmark Tab', enabled: !isInternal(tab.url), click: () => { if (!store.isBookmarked(tab.url)) store.toggleBookmark(tab.url, tab.title); syncAll(); } },
-    ...(state.isPrivate ? [] : [{ label: 'Move Tab to Space', submenu: [
+    ...(state.isPrivate ? [] : [{ label: 'Move Tab to Block', submenu: [
       ...spacesList().map(sp => ({ label: sp.name, type: 'radio', checked: tab.spaceId === sp.id, click: () => moveTabToSpace(state, tab, sp.id) })),
       { type: 'separator' },
-      { label: 'New Space', click: () => { const cur = state.spaceId; const sp = newSpace(null, { profile: profileOf(cur) }); moveTabToSpace(state, tab, sp.id); } }
+      { label: 'Create Block', click: () => { const cur = state.spaceId; const sp = newSpace(null, { profile: profileOf(cur) }); moveTabToSpace(state, tab, sp.id); } }
     ] }]),
     { label: 'Move Tab to New Window', enabled: state.tabs.length > 1, click: () => { const u = tab.url; closeTab(state, tab.id); createWindow({ url: u, isPrivate: state.isPrivate }); } },
     { type: 'separator' },
@@ -1549,14 +1549,14 @@ function buildMenu() {
       ...(store.get().bookmarks.length ? store.get().bookmarks.map(b => ({ label: menuLabel(b.title, b.url), click: () => runFocused('newTab', b.url) }))
         : [{ label: 'No bookmarks yet', enabled: false }])
     ] },
-    { label: 'Spaces', submenu: [
+    { label: 'Blocks', submenu: [
       ...spacesList().map((sp, i) => ({ label: sp.name, accelerator: i < 9 ? `CmdOrCtrl+Alt+${i + 1}` : undefined, click: () => runFocused('switchSpace', sp.id) })),
       { type: 'separator' },
-      { label: 'Next Space', accelerator: 'CmdOrCtrl+Alt+Right', click: () => runFocused('nextSpace') },
-      { label: 'Previous Space', accelerator: 'CmdOrCtrl+Alt+Left', click: () => runFocused('prevSpace') },
+      { label: 'Next Block', accelerator: 'CmdOrCtrl+Alt+Right', click: () => runFocused('nextSpace') },
+      { label: 'Previous Block', accelerator: 'CmdOrCtrl+Alt+Left', click: () => runFocused('prevSpace') },
       { type: 'separator' },
-      { label: 'New Space', click: () => runFocused('newSpace') },
-      { label: 'Edit Spaces & Profiles…', click: () => { runFocused('settings'); setTimeout(() => runFocused('focusScroll', 'secSpaces'), 400); } }
+      { label: 'Create Block', click: () => runFocused('newSpace') },
+      { label: 'Edit Blocks & Profiles…', click: () => { runFocused('settings'); setTimeout(() => runFocused('focusScroll', 'secSpaces'), 400); } }
     ] },
     { role: 'windowMenu' },
     { role: 'help', submenu: [
