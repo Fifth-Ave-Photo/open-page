@@ -1,11 +1,11 @@
 {
   "name": "open-page-browser",
   "productName": "Open Page",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "A fast, private Chromium browser with built-in ad and tracker blocking.",
   "author": {
-    "name": "Ben",
-    "email": "ben@openpage.app"
+    "name": "Fifth Avenue Photographic LLC",
+    "email": "support@fifthavenuephotographic.com"
   },
   "license": "MIT",
   "main": "src/main.js",
@@ -129,7 +129,8 @@
         "name": "HTML Document",
         "role": "Viewer"
       }
-    ]
+    ],
+    "copyright": "Copyright \u00a9 2026 Fifth Avenue Photographic LLC"
   },
   "devDependencies": {
     "@electron/fuses": "^2.1.3",
