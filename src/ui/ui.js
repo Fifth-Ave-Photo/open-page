@@ -98,8 +98,10 @@ function renderBookmarks() {
 }
 
 api.on('tabs', (s) => {
+  const spacesBefore = JSON.stringify([state.spaces, state.profiles, state.spaceId]);
   state = s;
-  renderTabs(); renderToolbar(); renderBookmarks();
+  renderTabs(); renderToolbar(); renderBookmarks(); renderSpaces();
+  if (panelKind === 'settings' && spacesBefore !== JSON.stringify([s.spaces, s.profiles, s.spaceId])) renderSettings();
   if (panelKind === 'bookmarks' && !document.querySelector('#panelBody .bm-form')) renderPanel();
 });
 api.on('downloads', (d) => {
@@ -129,6 +131,53 @@ api.on('focus', (what) => {
     go(10);
   }
 });
+
+// A site icon that fails to load falls back to the plain placeholder instead of an empty gap.
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img && img.tagName === 'IMG' && img.closest('.tab')) { const ph = document.createElement('span'); ph.className = 'ph'; img.replaceWith(ph); }
+}, true);
+
+/* ---------------- spaces (Arc-style) ---------------- */
+const SPACE_HEX = { amber: '#f5b942', blue: '#4c8dff', purple: '#a07bff', green: '#3ecf8e', pink: '#ff6fae', red: '#ff5d5d', teal: '#2ec4c4', gray: '#9aa1ae' };
+const curSpace = () => (state.spaces || []).find(x => x.id === state.spaceId);
+function renderSpaces() {
+  const list = state.spaces || [], sp = curSpace();
+  const on = !!sp && !state.isPrivate;
+  document.documentElement.style.setProperty('--space', on ? SPACE_HEX[sp.color] || SPACE_HEX.amber : 'transparent');
+  document.body.classList.toggle('has-spaces', on);
+  const btn = $('#spaceBtn');
+  btn.hidden = !on;
+  if (on) {
+    btn.querySelector('span').textContent = sp.name;
+    btn.title = `${sp.name} · ${sp.profileName} profile — click to switch spaces (${navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+'}1–9)`;
+  }
+  $('#sbSpace').hidden = !on;
+  if (on) $('#sbSpace').innerHTML = `<i></i><b>${esc(sp.name)}</b>${(state.profiles || []).length > 1 && sp.profileName !== sp.name ? `<span>${esc(sp.profileName)}</span>` : ''}`;
+  $('#sbSpaces').hidden = !on;
+  if (on) $('#sbSpaces').innerHTML = list.map((x, i) => `<button class="sp-dot ${x.id === state.spaceId ? 'on' : ''}" data-space="${esc(x.id)}"
+      style="--c:${SPACE_HEX[x.color] || SPACE_HEX.amber}" title="${esc(x.name)} (${esc(x.profileName)})${i < 9 ? ' — ' + (navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+') + (i + 1) : ''}">${esc((x.name || '?').trim().charAt(0).toUpperCase())}</button>`).join('')
+    + '<button class="sp-dot sp-add" data-newspace title="New space">+</button>';
+}
+$('#spaceBtn').onclick = () => { closeOverlays(); api.send('spacePicker'); };
+$('#spaceBtn').oncontextmenu = (e) => { e.preventDefault(); if (state.spaceId) api.send('spaceMenu', state.spaceId); };
+$('#sbSpaces').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-space]'); if (b) { closeOverlays(); return api.send('switchSpace', b.dataset.space); }
+  if (e.target.closest('[data-newspace]')) { closeOverlays(); api.send('newSpace'); }
+});
+$('#sbSpaces').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-space]'); if (b) { e.preventDefault(); api.send('spaceMenu', b.dataset.space); } });
+$('#sbSpace').addEventListener('contextmenu', (e) => { e.preventDefault(); if (state.spaceId) api.send('spaceMenu', state.spaceId); });
+// Two-finger swipe sideways on the tab list switches spaces, like Arc.
+(() => {
+  let acc = 0, lock = 0;
+  $('#vtabs').addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.5 || (state.spaces || []).length < 2) return;
+    e.preventDefault();
+    if (Date.now() < lock) return;
+    acc += e.deltaX;
+    if (Math.abs(acc) > 120) { api.send(acc > 0 ? 'nextSpace' : 'prevSpace'); acc = 0; lock = Date.now() + 600; }
+  }, { passive: false });
+})();
 
 /* ---------------- tab strip & vertical tab bar ---------------- */
 function bindTabList(el, vertical) {
@@ -558,6 +607,8 @@ function renderSettings() {
       ${set('Show bookmarks bar', '', toggle('showBookmarks', s.showBookmarks))}
     </div>
 
+    ${state.spaces && state.spaces.length ? spacesSettingsHTML() : ''}
+
     <h3>Search &amp; start</h3>
     <div class="card">
       ${set('Default browser', settingsMeta.defaultBrowser ? 'Open Page is your default browser.' : 'Open links from other apps in Open Page.',
@@ -659,9 +710,65 @@ function renderSettings() {
   markSettingsNav();
 }
 
+/* ---- Settings: Spaces & profiles ---- */
+function spacesSettingsHTML() {
+  const profs = state.profiles || [];
+  const spaceRows = state.spaces.map((sp) => `
+    <div class="set sp-row" data-sp="${esc(sp.id)}">
+      <div class="sp-colors">${Object.keys(SPACE_HEX).map(c => `<button class="sp-col ${sp.color === c ? 'on' : ''}" data-spcolor="${c}" style="--c:${SPACE_HEX[c]}" title="${c}"></button>`).join('')}</div>
+      <input class="sp-name" value="${esc(sp.name)}" maxlength="40" aria-label="Space name" spellcheck="false">
+      <select class="sp-prof" aria-label="Profile for ${esc(sp.name)}">${profs.map(p => `<option value="${esc(p.id)}" ${p.id === sp.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <span class="sp-count">${sp.count} tab${sp.count === 1 ? '' : 's'}</span>
+      ${state.spaces.length > 1 ? `<button class="ghost small sp-del" title="Delete space (its tabs move to your first space)">Delete</button>` : ''}
+    </div>`).join('');
+  const profRows = profs.map((p) => `
+    <div class="set pf-row" data-pf="${esc(p.id)}">
+      <input class="pf-name" value="${esc(p.name)}" maxlength="40" aria-label="Profile name" spellcheck="false">
+      <span class="sp-count">${state.spaces.filter(s => s.profile === p.id).length} space${state.spaces.filter(s => s.profile === p.id).length === 1 ? '' : 's'}${p.id === 'default' ? ' · main profile' : ''}</span>
+      ${p.id === 'default' ? '' : `<button class="ghost small danger pf-del" title="Delete this profile and its cookies and site data">Delete</button>`}
+    </div>`).join('');
+  return `
+    <h3 id="secSpaces">Spaces &amp; profiles</h3>
+    <div class="card">
+      <div class="set col"><div class="lbl"><b>Spaces</b><span>Each space is its own set of tabs with its own color. Switch with the space buttons, ${navigator.platform.includes('Mac') ? '⌥⌘1–9 or ⌥⌘←/→' : 'Ctrl+Alt+1–9 or Ctrl+Alt+←/→'}, or swipe sideways on the vertical tab list. Pinned tabs stay pinned in their space, even after you quit.</span></div></div>
+      ${spaceRows}
+      <div class="set"><div class="lbl"></div><button class="ghost" id="spAdd">+ New space</button></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="set col"><div class="lbl"><b>Profiles</b><span>A profile keeps its own logins, cookies and site data, so you can be signed in to different accounts in different spaces (for example Work and Personal). History and bookmarks are shared. Extensions run in the main profile.</span></div></div>
+      ${profRows}
+      <div class="set"><div class="lbl"></div><button class="ghost" id="pfAdd">+ New profile</button></div>
+    </div>`;
+}
+$('#panelBody').addEventListener('click', (e) => {
+  const row = e.target.closest('.sp-row'), prow = e.target.closest('.pf-row');
+  const col = e.target.closest('[data-spcolor]');
+  if (col && row) return api.send('updateSpace', { id: row.dataset.sp, color: col.dataset.spcolor });
+  if (e.target.closest('.sp-del') && row) {
+    const b = e.target.closest('.sp-del');
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click to confirm'; b.classList.add('danger'); setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'Delete'; b.classList.remove('danger'); } }, 3000); return; }
+    return api.send('deleteSpace', row.dataset.sp);
+  }
+  if (e.target.closest('.pf-del') && prow) {
+    const b = e.target.closest('.pf-del');
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Deletes its logins — click again'; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'Delete'; } }, 4000); return; }
+    return api.send('deleteProfile', prow.dataset.pf);
+  }
+  if (e.target.closest('#spAdd')) return api.send('newSpace');
+  if (e.target.closest('#pfAdd')) return api.send('newProfile', '');
+});
+$('#panelBody').addEventListener('change', (e) => {
+  const row = e.target.closest('.sp-row'), prow = e.target.closest('.pf-row');
+  if (row && e.target.classList.contains('sp-name')) api.send('updateSpace', { id: row.dataset.sp, name: e.target.value });
+  if (row && e.target.classList.contains('sp-prof')) api.send('updateSpace', { id: row.dataset.sp, profile: e.target.value });
+  if (prow && e.target.classList.contains('pf-name')) api.send('renameProfile', { id: prow.dataset.pf, name: e.target.value });
+});
+$('#panelBody').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.sp-name, .pf-name')) e.target.blur(); });
+
 /* ---- Settings: left menu + search ---- */
 const SET_ICONS = {
   updates: '<path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/>',
+  spaces: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   appearance: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
   performance: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
@@ -673,7 +780,7 @@ const SET_ICONS = {
   about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>'
 };
 const setIcon = (t) => {
-  const k = /update/i.test(t) ? 'updates' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
+  const k = /update/i.test(t) ? 'updates' : /spaces/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
     : /permission/i.test(t) ? 'permissions' : /privacy/i.test(t) ? 'privacy' : /security/i.test(t) ? 'security' : /download/i.test(t) ? 'downloads'
     : /clear|reset/i.test(t) ? 'clear' : 'about';
   return `<svg viewBox="0 0 24 24">${SET_ICONS[k]}</svg>`;

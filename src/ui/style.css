@@ -431,3 +431,47 @@ body.pk-settings.panel-full #panelSearch { width: 360px; }
   .set-nav button span { display: none; }
   .set-nav button { padding: 0 10px; }
 }
+
+/* ---- 1.9.0: spaces ---- */
+:root { --space: transparent; }
+.space-btn { display: flex; align-items: center; gap: 7px; height: 28px; margin: 0 6px 5px 0; padding: 0 8px 0 10px; border-radius: 14px;
+  color: var(--text); font-size: 12.5px; font-weight: 600; flex: none; max-width: 170px; -webkit-app-region: no-drag;
+  background: color-mix(in srgb, var(--space) 16%, transparent); }
+.space-btn:hover { background: color-mix(in srgb, var(--space) 26%, transparent); }
+.space-btn i { width: 9px; height: 9px; border-radius: 50%; background: var(--space); flex: none; }
+.space-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .6; flex: none; }
+body.vtabs .space-btn { display: none; }
+body.has-spaces.vtabs #sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--space) 13%, var(--bar)), color-mix(in srgb, var(--space) 5%, var(--bar))); }
+body.has-spaces #vtabs .tab.active { box-shadow: inset 3px 0 0 var(--space); }
+.sb-space { display: flex; align-items: center; gap: 8px; padding: 2px 18px 8px; font-size: 13px; min-width: 0; }
+.sb-space i { width: 10px; height: 10px; border-radius: 50%; background: var(--space); flex: none; }
+.sb-space b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-space span { color: var(--muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; }
+.sb-spaces { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 10px 12px; border-top: 1px solid var(--line); }
+.sp-dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); border: 2px solid transparent; }
+.sp-dot:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
+.sp-dot.on { background: var(--c); color: #111; border-color: color-mix(in srgb, var(--c) 60%, #fff); }
+.sp-add { --c: var(--muted); font-size: 16px; font-weight: 400; }
+body.sb-collapsed .sb-space { justify-content: center; padding: 2px 0 8px; }
+body.sb-collapsed .sb-space b, body.sb-collapsed .sb-space span { display: none; }
+body.sb-collapsed .sb-spaces { flex-direction: column; align-items: center; padding: 8px 0 12px; }
+/* settings rows */
+.sp-row, .pf-row { gap: 12px; flex-wrap: wrap; }
+.sp-colors { display: flex; gap: 5px; }
+.sp-col { width: 18px; height: 18px; border-radius: 50%; background: var(--c); border: 2px solid transparent; }
+.sp-col.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg); }
+.sp-name, .pf-name { flex: 1; min-width: 120px; height: 32px; padding: 0 10px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; color: var(--text); outline: 0; user-select: text; }
+.sp-name:focus, .pf-name:focus { border-color: var(--accent); }
+.sp-prof { height: 32px; padding: 0 8px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+.sp-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ghost.small { padding: 4px 10px; font-size: 12px; }
+/* Arc-style pinned tiles at the top of the vertical tab list */
+#vtabs .pinned-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; border-bottom: 0; padding: 2px 0 10px; }
+#vtabs .pinned-row .tab { width: auto; height: 42px; border-radius: 10px; background: color-mix(in srgb, var(--text) 7%, transparent); }
+#vtabs .pinned-row .tab:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+#vtabs .pinned-row .tab.active { background: color-mix(in srgb, var(--space, var(--accent)) 30%, var(--tab)); box-shadow: none; }
+#vtabs .pinned-row .tab .ph { width: 16px; height: 16px; border-radius: 4px; background: var(--muted); opacity: .5; display: block; }
+body.sb-collapsed #vtabs .pinned-row { display: flex; }
+.tab.pinned .ph { width: 16px; height: 16px; border-radius: 4px; background: var(--muted); opacity: .5; display: block; }

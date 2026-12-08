@@ -326,7 +326,157 @@ function tabBackground(tab) {
 nativeTheme.on('updated', () => { if (S('theme') === 'system') applyThemeAll(); });
 
 /* ---------------- windows ---------------- */
-function createWindow({ isPrivate = false, url, urls } = {}) {
+/* ---------------- spaces & profiles (Arc-style) ---------------- */
+// A profile is a separate set of cookies, logins and site data. Each space (a named, coloured set of tabs) uses one profile.
+const SPACE_COLORS = ['amber', 'blue', 'purple', 'green', 'pink', 'red', 'teal', 'gray'];
+const spacesList = () => store.get().spaces;
+const profilesList = () => store.get().profiles;
+const spaceById = (id) => spacesList().find(x => x.id === id);
+const firstSpaceId = () => spacesList()[0].id;
+const profileOf = (spaceId) => (spaceById(spaceId) || spacesList()[0]).profile || 'default';
+const profilePartition = (pid) => (!pid || pid === 'default' ? undefined : 'persist:profile-' + pid);
+function profileSession(pid) {
+  const part = profilePartition(pid);
+  const ses = part ? session.fromPartition(part) : session.defaultSession;
+  setupSession(ses, false);
+  return ses;
+}
+const allProfileSessions = () => profilesList().map(p => profileSession(p.id));
+const tabPartition = (state, tab) => (state.isPrivate ? state.partition : profilePartition(profileOf(tab.spaceId)));
+const tabUsesExtensions = (state, tab) => !!extensions && !state.isPrivate && profileOf(tab.spaceId) === 'default';
+// Tabs shown in the window right now: the ones in its current space.
+const spaceTabs = (state) => (state.isPrivate ? state.tabs : state.tabs.filter(t => t.spaceId === state.spaceId));
+const newId = (prefix) => prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+function switchSpace(state, id) {
+  if (state.isPrivate || !spaceById(id)) return;
+  if (id === state.spaceId) return;
+  state.spaceId = id;
+  const list = spaceTabs(state);
+  if (!list.length) return createTab(state, undefined, { spaceId: id });
+  const last = list.reduce((a, b) => ((b.lastActive || 0) > (a.lastActive || 0) ? b : a));
+  activateTab(state, last.id);
+}
+function cycleSpace(state, dir) {
+  const list = spacesList(), i = list.findIndex(x => x.id === state.spaceId);
+  switchSpace(state, list[(i + dir + list.length) % list.length].id);
+}
+function newSpace(state, opts = {}) {
+  const list = spacesList();
+  const used = new Set(list.map(x => x.color));
+  const sp = { id: newId('space'), name: opts.name || `Space ${list.length + 1}`,
+    color: opts.color || SPACE_COLORS.find(c => !used.has(c)) || SPACE_COLORS[list.length % SPACE_COLORS.length],
+    profile: opts.profile || (state && !state.isPrivate ? profileOf(state.spaceId) : 'default') };
+  store.setSpaces([...list, sp]);
+  if (state && !state.isPrivate) switchSpace(state, sp.id);
+  spacesChanged();
+  return sp;
+}
+// Put a tab's page to sleep so it reopens in the right profile next time it's shown.
+function detachForProfile(state, tab) {
+  if (!tab.view) return;
+  try { state.win.contentView.removeChildView(tab.view); } catch {}
+  wcIndex.delete(tab.wcId);
+  const wc = tab.view.webContents;
+  tab.view = null; tab.wcId = null; tab.sleeping = true; tab.loading = false; tab.audible = false;
+  if (!wc.isDestroyed()) wc.close();
+}
+function updateSpace(id, patch = {}) {
+  const list = spacesList().map(x => ({ ...x }));
+  const sp = list.find(x => x.id === id); if (!sp) return;
+  const oldProfile = sp.profile;
+  if (typeof patch.name === 'string' && patch.name.trim()) sp.name = patch.name.trim().slice(0, 40);
+  if (patch.color && SPACE_COLORS.includes(patch.color)) sp.color = patch.color;
+  if (patch.profile && profilesList().some(p => p.id === patch.profile)) sp.profile = patch.profile;
+  store.setSpaces(list);
+  if (sp.profile !== oldProfile) {
+    // Tabs in this space now belong to another profile: reload them there.
+    for (const st of windows.values()) if (!st.isPrivate) for (const t of st.tabs) if (t.spaceId === id) {
+      const wasActive = t.id === st.activeId;
+      detachForProfile(st, t);
+      if (wasActive) { st.activeId = null; activateTab(st, t.id); }
+    }
+  }
+  spacesChanged();
+}
+function deleteSpace(id) {
+  const list = spacesList();
+  if (list.length < 2 || !spaceById(id)) return;
+  const rest = list.filter(x => x.id !== id);
+  store.setSpaces(rest);
+  // Tabs from the deleted space move to the first remaining space (nothing is lost).
+  for (const st of windows.values()) if (!st.isPrivate) {
+    for (const t of st.tabs) if (t.spaceId === id) moveTabToSpace(st, t, rest[0].id, { quiet: true });
+    if (st.spaceId === id) { st.spaceId = null; switchSpace(st, rest[0].id); }
+  }
+  spacesChanged();
+}
+function moveTabToSpace(state, tab, spaceId, { quiet } = {}) {
+  if (state.isPrivate || !spaceById(spaceId) || tab.spaceId === spaceId) return;
+  const from = tab.spaceId, wasActive = tab.id === state.activeId;
+  if (profileOf(from) !== profileOf(spaceId)) detachForProfile(state, tab);
+  else if (wasActive && tab.view) { try { state.win.contentView.removeChildView(tab.view); } catch {} }
+  tab.spaceId = spaceId; tab.pinned = false;
+  if (wasActive && !quiet) {
+    state.activeId = null;
+    const left = spaceTabs(state);
+    if (left.length) activateTab(state, left[0].id); else createTab(state, undefined, { spaceId: state.spaceId });
+  } else if (wasActive) state.activeId = null;
+  if (!quiet) syncAll();
+}
+function newProfile(name) {
+  const p = { id: newId('profile'), name: (String(name || '').trim() || `Profile ${profilesList().length + 1}`).slice(0, 40) };
+  store.setProfiles([...profilesList(), p]);
+  profileSession(p.id);
+  spacesChanged();
+  return p;
+}
+function renameProfile(id, name) {
+  const n = String(name || '').trim(); if (!n) return;
+  store.setProfiles(profilesList().map(p => (p.id === id ? { ...p, name: n.slice(0, 40) } : p)));
+  spacesChanged();
+}
+async function deleteProfile(id) {
+  if (id === 'default' || !profilesList().some(p => p.id === id)) return;
+  for (const sp of spacesList()) if (sp.profile === id) updateSpace(sp.id, { profile: 'default' });
+  store.setProfiles(profilesList().filter(p => p.id !== id));
+  const ses = session.fromPartition(profilePartition(id));
+  await ses.clearStorageData().catch(() => {}); await ses.clearCache().catch(() => {});
+  spacesChanged();
+}
+function spacesChanged() { syncAll(); broadcast('settings', uiSettings()); buildMenu(); }
+
+function spaceMenu(state, id) {
+  const sp = spaceById(id); if (!sp) return;
+  Menu.buildFromTemplate([
+    { label: 'Switch to This Space', enabled: state.spaceId !== id, click: () => switchSpace(state, id) },
+    { label: 'Rename / Edit…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secSpaces'), 350); } },
+    { label: 'Color', submenu: SPACE_COLORS.map(c => ({ label: c[0].toUpperCase() + c.slice(1), type: 'radio', checked: sp.color === c, click: () => updateSpace(id, { color: c }) })) },
+    { label: 'Profile', submenu: [
+      ...profilesList().map(p => ({ label: p.name, type: 'radio', checked: sp.profile === p.id, click: () => updateSpace(id, { profile: p.id }) })),
+      { type: 'separator' },
+      { label: 'New Profile', click: () => { const p = newProfile(); updateSpace(id, { profile: p.id }); } }
+    ] },
+    { type: 'separator' },
+    { label: 'New Space', click: () => newSpace(state) },
+    { label: 'Delete Space', enabled: spacesList().length > 1, click: async () => {
+      const r = await dialog.showMessageBox(state.win, { type: 'question', buttons: ['Delete Space', 'Cancel'], defaultId: 1, cancelId: 1,
+        message: `Delete the space “${sp.name}”?`, detail: 'Its tabs move to your first space. Nothing else is deleted.' });
+      if (r.response === 0) deleteSpace(id);
+    } }
+  ]).popup({ window: state.win });
+}
+function spacePicker(state) {
+  Menu.buildFromTemplate([
+    ...spacesList().map((sp, i) => ({ label: sp.name, sublabel: (profilesList().find(p => p.id === sp.profile) || {}).name, type: 'radio', checked: state.spaceId === sp.id,
+      accelerator: i < 9 ? `CmdOrCtrl+Alt+${i + 1}` : undefined, registerAccelerator: false, click: () => switchSpace(state, sp.id) })),
+    { type: 'separator' },
+    { label: 'New Space', click: () => newSpace(state) },
+    { label: 'Edit Spaces & Profiles…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secSpaces'), 350); } }
+  ]).popup({ window: state.win });
+}
+
+function createWindow({ isPrivate = false, url, urls, restoreTabs } = {}) {
   const partition = isPrivate ? `private-${++privateSeq}` : undefined; // no "persist:" prefix = in-memory only
   const ses = partition ? session.fromPartition(partition) : session.defaultSession;
   setupSession(ses, isPrivate);
@@ -344,7 +494,7 @@ function createWindow({ isPrivate = false, url, urls } = {}) {
     }
   });
 
-  const state = { win, tabs: [], activeId: null, isPrivate, partition, panelOpen: false, findOpen: false,
+  const state = { win, tabs: [], activeId: null, isPrivate, partition, spaceId: isPrivate ? null : firstSpaceId(), panelOpen: false, findOpen: false,
     htmlFullscreen: false, wasFullscreen: false, suggest: null, suggestItems: [], suggestSel: -1 };
   windows.set(win.id, state);
   setTimeout(() => { if (!win.isDestroyed()) ensureDrawer(state); }, 1500);   // preload the ☰ drawer
@@ -357,8 +507,16 @@ function createWindow({ isPrivate = false, url, urls } = {}) {
   win.loadURL(`openpage://ui/index.html?private=${isPrivate ? '1' : '0'}`).catch(() => {});
   win.webContents.once('did-finish-load', () => {
     applyTheme(state);
+    // Restored tabs come back asleep (they load when you open them), each in its own space.
+    const saved = (restoreTabs || []).filter(x => x && x.url && (spaceById(x.spaceId) || (x.spaceId = firstSpaceId())));
+    for (const x of saved) {
+      state.tabs.push({ id: ++tabSeq, view: null, wcId: null, title: x.title || x.url, url: x.url, loading: false, favicon: null,
+        blocked: 0, pinned: !!x.pinned, muted: false, audible: false, sleeping: true, lastActive: 0, spaceId: x.spaceId });
+    }
     const list = urls && urls.length ? urls : [url];
-    list.forEach((u, i) => createTab(state, u, { background: i > 0 }));
+    const firstSaved = saved.length && !url && !(urls && urls.length) ? state.tabs.find(t => t.spaceId === state.spaceId && !t.pinned) || state.tabs.find(t => t.spaceId === state.spaceId) : null;
+    if (firstSaved) activateTab(state, firstSaved.id);
+    else list.forEach((u, i) => createTab(state, u, { background: i > 0 }));
     win.webContents.send('downloads', downloads);
   });
   win.on('resize', () => { layout(state); hideSuggest(state); });
@@ -376,12 +534,20 @@ function createWindow({ isPrivate = false, url, urls } = {}) {
 }
 
 /* ---------------- tabs ---------------- */
-function createTab(state, url, { background = false, index } = {}) {
+function createTab(state, url, { background = false, index, spaceId } = {}) {
   const start = url || newTabPageUrl();
   const tab = { id: ++tabSeq, view: null, wcId: null, title: 'New Tab', url: start, loading: false, favicon: null,
-    blocked: 0, pinned: false, muted: false, audible: false, sleeping: false, lastActive: Date.now() };
-  if (typeof index === 'number') state.tabs.splice(Math.max(pinnedCount(state), index), 0, tab);
-  else state.tabs.push(tab);
+    blocked: 0, pinned: false, muted: false, audible: false, sleeping: false, lastActive: Date.now(),
+    spaceId: state.isPrivate ? null : (spaceById(spaceId) ? spaceId : state.spaceId) };
+  if (typeof index === 'number') {
+    state.tabs.splice(Math.max(0, Math.min(index, state.tabs.length)), 0, tab);
+    // keep it below the pinned tabs of its own space
+    const lastPinned = state.tabs.filter(x => x.pinned && x.spaceId === tab.spaceId).pop();
+    if (lastPinned && state.tabs.indexOf(lastPinned) > state.tabs.indexOf(tab)) {
+      state.tabs.splice(state.tabs.indexOf(tab), 1);
+      state.tabs.splice(state.tabs.indexOf(lastPinned) + 1, 0, tab);
+    }
+  } else state.tabs.push(tab);
   attachView(state, tab, start);
   if (!background || !state.activeId) activateTab(state, tab.id);
   else sync(state);
@@ -391,18 +557,19 @@ function createTab(state, url, { background = false, index } = {}) {
 // Creates the live page for a tab (also used to wake a sleeping tab).
 function attachView(state, tab, url) {
   const view = new WebContentsView({
-    webPreferences: { partition: state.partition, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true }
+    webPreferences: { partition: tabPartition(state, tab), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true }
   });
+  if (!state.isPrivate) profileSession(profileOf(tab.spaceId));
   const wc = view.webContents;
   tab.view = view; tab.wcId = wc.id; tab.sleeping = false;
   wcIndex.set(wc.id, { state, tab });
   tabBackground(tab);
-  if (extensions && !state.isPrivate) extensions.addTab(wc, state.win);
+  if (tabUsesExtensions(state, tab)) extensions.addTab(wc, state.win);
 
   wc.setWindowOpenHandler(({ url: u, disposition }) => {
     if (/^https?:|^about:blank/.test(u)) {
       const i = state.tabs.indexOf(tab) + 1;
-      createTab(state, u, { background: disposition === 'background-tab', index: i });
+      createTab(state, u, { background: disposition === 'background-tab', index: i, spaceId: tab.spaceId });
     }
     return { action: 'deny' };
   });
@@ -451,11 +618,11 @@ function attachView(state, tab, url) {
   contextMenu.attach(wc, {
     win: () => state.win,
     isPrivate: state.isPrivate,
-    openTab: (u, o = {}) => createTab(state, u, { background: !!o.background, index: state.tabs.indexOf(tab) + 1 }),
+    openTab: (u, o = {}) => createTab(state, u, { background: !!o.background, index: state.tabs.indexOf(tab) + 1, spaceId: tab.spaceId }),
     openWindow: (u, o = {}) => createWindow({ url: u, isPrivate: !!o.isPrivate }),
     searchUrl,
     savePage: () => savePage(state, tab),
-    extensionItems: (params) => (extensions && !state.isPrivate ? extensions.getContextMenuItems(wc, params) : []),
+    extensionItems: (params) => (tabUsesExtensions(state, tab) ? extensions.getContextMenuItems(wc, params) : []),
     print: () => wc.print()
   });
 
@@ -498,13 +665,14 @@ function activateTab(state, id) {
   const next = state.tabs.find(t => t.id === id);
   if (!next) return;
   const prev = activeTab(state);
+  if (!state.isPrivate && next.spaceId !== state.spaceId) state.spaceId = next.spaceId;
   if (prev && prev !== next) { prev.lastActive = Date.now(); if (prev.view) state.win.contentView.removeChildView(prev.view); }
   if (state.htmlFullscreen && prev && prev !== next) exitHtmlFullscreen(state);
   if (next.sleeping) attachView(state, next, next.url);
   next.lastActive = Date.now();
   state.activeId = id;
   state.win.contentView.addChildView(next.view);
-  if (extensions && !state.isPrivate) extensions.selectTab(next.view.webContents);
+  if (tabUsesExtensions(state, next)) extensions.selectTab(next.view.webContents);
   hideSuggest(state);
   layout(state);
   if (!state.panelOpen) next.view.webContents.focus();
@@ -528,26 +696,37 @@ function closeTab(state, id) {
     tab.view.webContents.close();
   }
   if (!state.tabs.length) return state.win.close();
-  if (state.activeId === id) activateTab(state, state.tabs[Math.min(i, state.tabs.length - 1)].id);
-  else sync(state);
+  if (state.activeId === id) {
+    // stay in the same space: pick the neighbouring tab there, or open a fresh one if the space is now empty
+    state.activeId = null;
+    const list = spaceTabs(state);
+    if (!list.length) return createTab(state, undefined, { spaceId: state.spaceId });
+    const after = state.tabs.slice(i).find(t => list.includes(t));
+    activateTab(state, (after || list[list.length - 1]).id);
+  } else sync(state);
 }
 
+// `to` is a position among the tabs you can see (the current space), not counting the tab being moved.
+function placeInSpace(state, tab, to) {
+  const others = spaceTabs(state).filter(x => x !== tab);
+  const pc = others.filter(x => x.pinned).length;
+  to = tab.pinned ? Math.min(to, pc) : Math.max(to, pc);       // pinned tabs stay together at the top
+  to = Math.max(0, Math.min(to, others.length));
+  state.tabs.splice(state.tabs.indexOf(tab), 1);
+  if (to < others.length) state.tabs.splice(state.tabs.indexOf(others[to]), 0, tab);
+  else if (others.length) state.tabs.splice(state.tabs.indexOf(others[others.length - 1]) + 1, 0, tab);
+  else state.tabs.push(tab);
+}
 function moveTab(state, id, to) {
-  const i = state.tabs.findIndex(t => t.id === id);
-  if (i < 0) return;
-  const [tab] = state.tabs.splice(i, 1);
-  const pc = pinnedCount(state);
-  // pinned tabs stay together at the front
-  to = tab.pinned ? Math.min(to, pc) : Math.max(to, pc);
-  state.tabs.splice(Math.max(0, Math.min(to, state.tabs.length)), 0, tab);
+  const tab = state.tabs.find(t => t.id === id);
+  if (!tab) return;
+  placeInSpace(state, tab, to);
   sync(state);
 }
 
 function setPinned(state, tab, pinned) {
   tab.pinned = pinned;
-  const i = state.tabs.indexOf(tab);
-  state.tabs.splice(i, 1);
-  state.tabs.splice(pinnedCount(state), 0, tab);
+  placeInSpace(state, tab, pinned ? Infinity : 0);
   sync(state);
 }
 
@@ -565,11 +744,16 @@ function tabMenu(state, id) {
     { label: tab.pinned ? 'Unpin Tab' : 'Pin Tab', click: () => setPinned(state, tab, !tab.pinned) },
     { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', click: () => { tab.muted = !tab.muted; wc.setAudioMuted(tab.muted); sync(state); } },
     { label: 'Bookmark Tab', enabled: !isInternal(tab.url), click: () => { if (!store.isBookmarked(tab.url)) store.toggleBookmark(tab.url, tab.title); syncAll(); } },
+    ...(state.isPrivate ? [] : [{ label: 'Move Tab to Space', submenu: [
+      ...spacesList().map(sp => ({ label: sp.name, type: 'radio', checked: tab.spaceId === sp.id, click: () => moveTabToSpace(state, tab, sp.id) })),
+      { type: 'separator' },
+      { label: 'New Space', click: () => { const cur = state.spaceId; const sp = newSpace(null, { profile: profileOf(cur) }); moveTabToSpace(state, tab, sp.id); } }
+    ] }]),
     { label: 'Move Tab to New Window', enabled: state.tabs.length > 1, click: () => { const u = tab.url; closeTab(state, tab.id); createWindow({ url: u, isPrivate: state.isPrivate }); } },
     { type: 'separator' },
     { label: 'Close Tab', click: () => closeTab(state, tab.id) },
-    { label: 'Close Other Tabs', enabled: state.tabs.length > 1, click: () => state.tabs.filter(t => t !== tab && !t.pinned).forEach(t => closeTab(state, t.id)) },
-    { label: 'Close Tabs to the Right', enabled: i < state.tabs.length - 1, click: () => state.tabs.slice(i + 1).forEach(t => closeTab(state, t.id)) },
+    { label: 'Close Other Tabs', enabled: spaceTabs(state).length > 1, click: () => spaceTabs(state).filter(t => t !== tab && !t.pinned).forEach(t => closeTab(state, t.id)) },
+    { label: 'Close Tabs Below', enabled: spaceTabs(state).indexOf(tab) < spaceTabs(state).length - 1, click: () => spaceTabs(state).slice(spaceTabs(state).indexOf(tab) + 1).filter(t => !t.pinned).forEach(t => closeTab(state, t.id)) },
     { type: 'separator' },
     { label: 'Reopen Closed Tab', enabled: closedTabs.length > 0, click: () => reopenClosed(state) }
   ]).popup({ window: state.win });
@@ -659,7 +843,11 @@ function sync(state) {
     bookmarked: !!(t && store.isBookmarked(t.url)),
     bookmarks: store.get().bookmarks,
     canReopen: closedTabs.length > 0,
-    tabs: state.tabs.map(x => ({
+    spaceId: state.spaceId,
+    spaces: state.isPrivate ? [] : spacesList().map(sp => ({ ...sp, profileName: (profilesList().find(p => p.id === sp.profile) || {}).name || '',
+      count: state.tabs.filter(t => t.spaceId === sp.id).length })),
+    profiles: profilesList(),
+    tabs: spaceTabs(state).map(x => ({
       id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] || x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
       favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping
     }))
@@ -670,9 +858,15 @@ function sync(state) {
 
 // Remember open tabs so "Continue where you left off" can restore them.
 function saveSession() {
-  const urls = [];
-  for (const s of windows.values()) if (!s.isPrivate) for (const t of s.tabs) if (!isInternal(t.url)) urls.push(t.url);
+  const urls = [], tabsOut = [];
+  for (const s of windows.values()) if (!s.isPrivate) for (const t of s.tabs) {
+    const u = isInternal(t.url) ? displayUrl(t.url) : t.url;     // a page that failed to load keeps its real address
+    if (!u) continue;
+    urls.push(u);
+    tabsOut.push({ url: u, title: t.title, spaceId: t.spaceId, pinned: !!t.pinned });
+  }
   store.setSession(urls);
+  if (windows.size) store.setSessionTabs(tabsOut);
 }
 
 function syncAll() { for (const s of windows.values()) sync(s); refreshMenuSoon(); }
@@ -737,7 +931,7 @@ function showSuggest(state, q, rect) {
   state.suggestItems = items;
   // Warm up the connection to the most likely destination so it opens faster.
   const best = items.find(i => i.type !== 'search') || items[0];
-  if (best) preconnect(state.partition ? session.fromPartition(state.partition) : session.defaultSession, best.url);
+  if (best) preconnect(state.isPrivate ? session.fromPartition(state.partition) : profileSession(profileOf(state.spaceId)), best.url);
   state.suggestSel = -1;
   if (!items.length || state.panelOpen || state.htmlFullscreen) return hideSuggest(state);
   const v = ensureSuggestView(state);
@@ -771,15 +965,29 @@ function run(state, action, arg) {
   const t = activeTab(state);
   const wc = t && t.view.webContents;
   switch (action) {
-    case 'newTab': return createTab(state, arg);
+    case 'newTab': return createTab(state, arg, { spaceId: state.spaceId });
     case 'closeTab': return closeTab(state, arg ?? state.activeId);
     case 'activate': return activateTab(state, arg);
     case 'nextTab': case 'prevTab': {
-      const i = state.tabs.findIndex(x => x.id === state.activeId);
-      const n = state.tabs.length, j = (i + (action === 'nextTab' ? 1 : -1) + n) % n;
-      return activateTab(state, state.tabs[j].id);
+      const list = spaceTabs(state);
+      const i = list.findIndex(x => x.id === state.activeId);
+      const n = list.length, j = (i + (action === 'nextTab' ? 1 : -1) + n) % n;
+      return list[j] && activateTab(state, list[j].id);
     }
-    case 'selectTab': { const x = arg === 9 ? state.tabs[state.tabs.length - 1] : state.tabs[arg - 1]; if (x) activateTab(state, x.id); return; }
+    case 'selectTab': { const list = spaceTabs(state); const x = arg === 9 ? list[list.length - 1] : list[arg - 1]; if (x) activateTab(state, x.id); return; }
+    case 'switchSpace': return switchSpace(state, arg);
+    case 'focusScroll': return state.win.webContents.send('focus', 'scroll:' + arg);
+    case 'selectSpace': { const sp = spacesList()[arg - 1]; if (sp) switchSpace(state, sp.id); return; }
+    case 'nextSpace': return cycleSpace(state, 1);
+    case 'prevSpace': return cycleSpace(state, -1);
+    case 'newSpace': return newSpace(state);
+    case 'spaceMenu': return spaceMenu(state, arg);
+    case 'spacePicker': return spacePicker(state);
+    case 'updateSpace': return arg && updateSpace(arg.id, arg);
+    case 'deleteSpace': return deleteSpace(arg);
+    case 'newProfile': return newProfile(arg);
+    case 'renameProfile': return arg && renameProfile(arg.id, arg.name);
+    case 'deleteProfile': return deleteProfile(arg);
     case 'moveTab': return moveTab(state, arg.id, arg.to);
     case 'sidebarWidth': liveSideW = arg == null ? null : clampSideW(arg); return layoutAll();
     case 'tabMenu': return tabMenu(state, arg);
@@ -838,7 +1046,7 @@ function run(state, action, arg) {
     case 'newPrivateWindow': return createWindow({ isPrivate: true });
     case 'exitFullscreen': return exitHtmlFullscreen(state);
     case 'webStore': return createTab(state, WEB_STORE);
-    case 'warmup': return preconnect(state.partition ? session.fromPartition(state.partition) : session.defaultSession, engine().url);
+    case 'warmup': return preconnect(state.isPrivate ? session.fromPartition(state.partition) : profileSession(profileOf(state.spaceId)), engine().url);
     case 'openExtensionPage': return createTab(state, arg);
     case 'openDownload': { const d = downloads.find(x => x.id === arg); if (d && d.path) shell.openPath(d.path); return; }
     case 'showDownload': { const d = downloads.find(x => x.id === arg); if (d && d.path) shell.showItemInFolder(d.path); return; }
@@ -860,6 +1068,8 @@ function handleShortcut(state, e, input) {
   else if (mod && input.shift && k === 'j' && !IS_MAC) action = 'downloadsPanel';
   else if (IS_MAC && input.meta && input.alt && k === 'l') action = 'downloadsPanel';
   else if (mod && input.alt && k === 'i') action = 'devtools';
+  else if (mod && input.alt && /^Digit[1-9]$/.test(input.code || '') && !state.isPrivate) { action = 'selectSpace'; arg = Number(input.code.slice(5)); }
+  else if (mod && input.alt && (k === 'arrowright' || k === 'arrowleft') && !state.isPrivate) action = k === 'arrowright' ? 'nextSpace' : 'prevSpace';
   else if (mod && k === 't') action = 'newTab';
   else if (mod && k === 'w') action = 'closeTab';
   else if (mod && k === 'n') action = 'newWindow';
@@ -1065,23 +1275,25 @@ ipcMain.handle('chooseDownloadDir', async (e) => {
 ipcMain.handle('clearData', async (e, what = {}) => {
   const ses = session.defaultSession;
   if (what.history) { store.clearHistory(); closedTabs.length = 0; }
-  if (what.cookies) await ses.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'websql', 'filesystem', 'shadercache'] });
-  if (what.cache) await ses.clearCache();
+  for (const ps of allProfileSessions()) {          // every profile
+    if (what.cookies) await ps.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'websql', 'filesystem', 'shadercache'] }).catch(() => {});
+    if (what.cache) { await ps.clearCache().catch(() => {}); await ps.clearCodeCaches({}).catch(() => {}); await ps.clearHostResolverCache().catch(() => {}); }
+  }
   if (what.downloads) { downloads.length = 0; broadcast('downloads', downloads); }
   if (what.permissions) store.clearPermissions();
-  if (what.cache) { await ses.clearCodeCaches({}).catch(() => {}); await ses.clearHostResolverCache().catch(() => {}); }
   return { cacheBytes: await ses.getCacheSize().catch(() => 0) };
 });
 
 // Reset Open Page: default settings, no saved permissions, no cookies/cache/site data, then restart.
 // full=true also deletes history and bookmarks. Extensions stay installed.
 ipcMain.handle('resetBrowser', async (e, full) => {
-  const ses = session.defaultSession;
-  await ses.clearStorageData().catch(() => {});
-  await ses.clearCache().catch(() => {});
-  await ses.clearCodeCaches({}).catch(() => {});
-  await ses.clearHostResolverCache().catch(() => {});
-  await ses.clearAuthCache().catch(() => {});
+  for (const ses of allProfileSessions()) {
+    await ses.clearStorageData().catch(() => {});
+    await ses.clearCache().catch(() => {});
+    await ses.clearCodeCaches({}).catch(() => {});
+    await ses.clearHostResolverCache().catch(() => {});
+    await ses.clearAuthCache().catch(() => {});
+  }
   closedTabs.length = 0; downloads.length = 0;
   store.reset(!!full);
   setTimeout(() => { app.relaunch(); app.exit(0); }, 300);
@@ -1337,6 +1549,15 @@ function buildMenu() {
       ...(store.get().bookmarks.length ? store.get().bookmarks.map(b => ({ label: menuLabel(b.title, b.url), click: () => runFocused('newTab', b.url) }))
         : [{ label: 'No bookmarks yet', enabled: false }])
     ] },
+    { label: 'Spaces', submenu: [
+      ...spacesList().map((sp, i) => ({ label: sp.name, accelerator: i < 9 ? `CmdOrCtrl+Alt+${i + 1}` : undefined, click: () => runFocused('switchSpace', sp.id) })),
+      { type: 'separator' },
+      { label: 'Next Space', accelerator: 'CmdOrCtrl+Alt+Right', click: () => runFocused('nextSpace') },
+      { label: 'Previous Space', accelerator: 'CmdOrCtrl+Alt+Left', click: () => runFocused('prevSpace') },
+      { type: 'separator' },
+      { label: 'New Space', click: () => runFocused('newSpace') },
+      { label: 'Edit Spaces & Profiles…', click: () => { runFocused('settings'); setTimeout(() => runFocused('focusScroll', 'secSpaces'), 400); } }
+    ] },
     { role: 'windowMenu' },
     { role: 'help', submenu: [
       { label: 'Open Page Website', click: () => runFocused('newTab', 'https://openpagebrowser.com/') },
@@ -1377,8 +1598,13 @@ else {
     const opened = argUrl || pendingUrls.shift();
     const restoreOnce = S('restoreOnce');                 // set just before restarting to install an update
     if (restoreOnce) store.setting('restoreOnce', false);
-    const restore = !opened && (S('startup') === 'restore' || restoreOnce) ? store.get().session || [] : [];
-    createWindow({ url: opened || homeUrl(), urls: restore });
+    // Pinned tabs always come back (like Arc); everything else only with "Continue where you left off".
+    let savedTabs = store.get().sessionTabs || [];
+    if (!savedTabs.length && (store.get().session || []).length) savedTabs = store.get().session.map(u => ({ url: u, spaceId: firstSpaceId(), pinned: false }));
+    const full = !opened && (S('startup') === 'restore' || restoreOnce);
+    const restoreTabs = full ? savedTabs : savedTabs.filter(x => x.pinned);
+    const hasMain = full && restoreTabs.some(x => !x.pinned && x.spaceId === firstSpaceId());
+    createWindow({ url: hasMain ? undefined : (opened || homeUrl()), restoreTabs });
     ready = true;
     pendingUrls.splice(0).forEach(openExternalUrl);
     let notified = '';
@@ -1397,7 +1623,7 @@ else {
         } catch {}
       }
     });
-    app.on('activate', () => { if (!windows.size) createWindow(); });
+    app.on('activate', () => { if (!windows.size) createWindow({ url: homeUrl(), restoreTabs: (store.get().sessionTabs || []).filter(x => x.pinned) }); });
   });
   app.on('window-all-closed', () => { if (!IS_MAC) app.quit(); });
   app.on('before-quit', () => store.flush());

@@ -11,6 +11,9 @@ const DEFAULTS = {
   ],
   history: [],
   session: [],
+  sessionTabs: [],            // [{ url, title, spaceId, pinned }] — pinned tabs always come back; the rest with "Continue where you left off"
+  profiles: [{ id: 'default', name: 'Personal' }],
+  spaces: [{ id: 'space-1', name: 'Personal', color: 'amber', profile: 'default' }],
   permissions: {},            // { "https://site": { camera: "allow", geolocation: "block", ... } }
   settings: {
     // appearance
@@ -58,6 +61,11 @@ function load() {
     data = { ...structuredClone(DEFAULTS), ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) };
     data.settings = { ...DEFAULTS.settings, ...(data.settings || {}) };
     data.permissions = data.permissions || {};
+    if (!Array.isArray(data.profiles) || !data.profiles.length) data.profiles = structuredClone(DEFAULTS.profiles);
+    if (!data.profiles.some(p => p.id === 'default')) data.profiles.unshift({ id: 'default', name: 'Personal' });
+    if (!Array.isArray(data.spaces) || !data.spaces.length) data.spaces = structuredClone(DEFAULTS.spaces);
+    data.spaces.forEach(sp => { if (!data.profiles.some(p => p.id === sp.profile)) sp.profile = 'default'; });
+    if (!Array.isArray(data.sessionTabs)) data.sessionTabs = [];
   } catch {
     data = structuredClone(DEFAULTS);
   }
@@ -133,7 +141,7 @@ module.exports = {
     load();
     data.settings = structuredClone(DEFAULTS.settings);
     data.permissions = {};
-    if (full) { data.history = []; data.session = []; data.bookmarks = structuredClone(DEFAULTS.bookmarks); }
+    if (full) { data.history = []; data.session = []; data.sessionTabs = []; data.bookmarks = structuredClone(DEFAULTS.bookmarks); }
     save(); this.flush();
   },
   getPermission(origin, key) { load(); return (data.permissions[origin] || {})[key]; },
@@ -149,6 +157,13 @@ module.exports = {
     if (data.permissions[origin] && !Object.keys(data.permissions[origin]).length) delete data.permissions[origin];
     save();
   },
+  setSessionTabs(list) {
+    load();
+    if (JSON.stringify(data.sessionTabs) === JSON.stringify(list)) return;
+    data.sessionTabs = list; save();
+  },
+  setSpaces(list) { load(); data.spaces = list; save(); },
+  setProfiles(list) { load(); data.profiles = list; save(); },
   setSession(urls) {
     load();
     if (JSON.stringify(data.session) === JSON.stringify(urls)) return;
