@@ -687,10 +687,8 @@ function attachView(state, tab, url) {
   wc.on('will-navigate', (e, u) => { if (/^(file|openpage):/.test(u) && !isInternal(tab.url)) e.preventDefault(); });
   wc.on('will-attach-webview', (e) => e.preventDefault());
   wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { tab.blocked = 0; tab.favicon = null; } });
-  // keep navigator.userAgent in step with the header on Google's sign-in pages
-  const signinUA = (u) => { const want = isGoogleSignin(u) ? SIGNIN_UA : CHROME_UA; if (wc.getUserAgent() !== want) wc.setUserAgent(want); };
-  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) signinUA(e.url); });
-  wc.on('did-redirect-navigation', (e) => { if (e.isMainFrame) signinUA(e.url); });
+  // (navigator.userAgent on Google's sign-in pages is set by the page script in webstore-compat.js —
+  //  changing the tab's user agent mid-navigation crashed the browser on the sign-in → Gmail redirects.)
   wc.on('did-start-loading', () => { tab.loading = true; sync(state); });
   wc.on('did-stop-loading', () => { tab.loading = false; sync(state); });
   wc.on('page-title-updated', (_, title) => {

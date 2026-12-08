@@ -29,10 +29,17 @@ if (location.hostname === 'chromewebstore.google.com') {
 
 // Google sign-in: Open Page presents itself as Firefox there (see main.js), so hide Chrome-only signals that would contradict that.
 if (/^accounts\.(google|youtube)\.com$/i.test(location.hostname)) {
+  const SIGNIN_UA = navigator.platform.startsWith('Mac') ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0'
+    : navigator.platform.startsWith('Win') ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
+    : 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
   webFrame.executeJavaScript(`(() => {
     try {
       Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => undefined, configurable: true });
       Object.defineProperty(Navigator.prototype, 'vendor', { get: () => '', configurable: true });
+      const ua = ${JSON.stringify(SIGNIN_UA)};
+      Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ua, configurable: true });
+      const av = ${JSON.stringify(SIGNIN_UA.slice(8, SIGNIN_UA.indexOf(';')) + ')')};
+      Object.defineProperty(Navigator.prototype, 'appVersion', { get: () => av, configurable: true });
     } catch (e) {}
   })()`);
 }
