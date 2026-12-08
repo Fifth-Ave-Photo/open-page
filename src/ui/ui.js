@@ -47,13 +47,13 @@ function tabHTML(t, vertical, row) {
   const showTitle = !t.pinned || row;
   return `
     <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned && !row ? 'pinned' : ''} ${row ? 'in-folder' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="${vertical ? 'false' : 'true'}">
-      ${t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}">` : '<span class="ph"></span>'}
+      ${t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}" draggable="false">` : '<span class="ph"></span>'}
       ${showTitle ? `<span class="title">${esc(t.title || 'New Tab')}</span>` : ''}
       ${t.audible || t.muted ? `<button class="audio" data-mute="${t.id}" draggable="false" title="${t.muted ? 'Unmute tab' : 'Mute tab'}" aria-label="${t.muted ? 'Unmute tab' : 'Mute tab'}">${t.muted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
       ${t.pinned && !row ? '' : `<button class="x" data-close="${t.id}" draggable="false" title="Close tab" aria-label="Close tab">✕</button>`}
     </div>`;
 }
-let vDrag = null, renderHeld = false;
+let vDrag = null, renderHeld = false, justDragged = 0;
 const FOLDER_SVG = '<svg class="ficon" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 const CHEV_SVG = '<svg class="fchev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 // Side tab list: pinned section (tiles + pinned folders), then folders and tabs. Settings, History etc. open as pages, not tabs here.
@@ -243,7 +243,8 @@ function bindTabList(el, vertical) {
     const tab = e.target.closest('.tab');
     if (!tab) return;
     if (e.button === 1) { e.preventDefault(); api.send('closeTab', +tab.dataset.id); return; }
-    if (e.button === 0) { closeOverlays(); api.send('activate', +tab.dataset.id); }
+    // Side tabs switch when you let go (so pressing to drag doesn't move focus to the page and cancel the drag).
+    if (e.button === 0 && !vertical) { closeOverlays(); api.send('activate', +tab.dataset.id); }
   });
   el.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
   el.addEventListener('contextmenu', (e) => {
@@ -269,6 +270,7 @@ function bindTabList(el, vertical) {
     el.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || e.target.closest('[data-close], [data-mute], [data-fmenu], .fname[contenteditable="true"]')) return;
       const tab = e.target.closest('.tab'), head = e.target.closest('.fhead');
+      if (tab || head) e.preventDefault();   // no native image/text drag stealing the gesture
       if (tab) vDrag = { kind: 'tab', id: +tab.dataset.id, y0: e.clientY, x0: e.clientX, active: false, target: null };
       else if (head) vDrag = { kind: 'folder', id: head.dataset.fhead, y0: e.clientY, x0: e.clientX, active: false, target: null };
     });
@@ -313,6 +315,7 @@ function bindTabList(el, vertical) {
     }
     document.addEventListener('mousemove', (e) => {
       if (!vDrag) return;
+      if (e.buttons === 0) return endDrag(e);   // button was released outside the window
       if (!vDrag.active) {
         if (Math.abs(e.clientY - vDrag.y0) < 5 && Math.abs(e.clientX - vDrag.x0) < 5) return;
         vDrag.active = true; document.body.classList.add('tab-dragging'); closeOverlays();
@@ -329,9 +332,10 @@ function bindTabList(el, vertical) {
       const box = el.getBoundingClientRect();
       if (e.clientY < box.top + 24) el.scrollTop -= 8; else if (e.clientY > box.bottom - 24) el.scrollTop += 8;
     });
-    const endDrag = () => {
+    function endDrag(ev) {
       if (!vDrag) return;
       const d = vDrag; vDrag = null;
+      if (d.active) justDragged = Date.now();
       document.body.classList.remove('tab-dragging', 'near-top'); clearMarks();
       document.querySelectorAll('.drop-before-x, .drop-after-x').forEach(x => x.classList.remove('drop-before-x', 'drop-after-x'));
       el.querySelectorAll('.dragging').forEach(t => { t.classList.remove('dragging'); t.style.transform = ''; });
@@ -340,12 +344,13 @@ function bindTabList(el, vertical) {
       else if (g && g.type === 'tab' && d.kind === 'tab') api.send('placeTab', { id: d.id, folderId: g.folderId, pinned: g.pinned, beforeId: g.beforeId });
       else if (g && g.type === 'folder' && d.kind === 'folder') api.send('moveFolder', { id: d.id, beforeFolderId: g.beforeFolderId, pinned: g.pinned });
       else if (!d.active && d.kind === 'folder') api.send('toggleFolder', d.id);   // a plain click opens/closes the folder
+      else if (!d.active && d.kind === 'tab' && ev && ev.type === 'mouseup') { closeOverlays(); api.send('activate', d.id); }   // a plain click switches to the tab
       if (renderHeld) { renderHeld = false; renderTabs(); }
-    };
+    }
     document.addEventListener('mouseup', endDrag);
-    window.addEventListener('blur', endDrag);
+    el.addEventListener('dragstart', (e) => e.preventDefault());
     el.addEventListener('click', (e) => {
-      if (document.body.classList.contains('tab-dragging')) { e.stopPropagation(); return; }
+      if (document.body.classList.contains('tab-dragging') || Date.now() - justDragged < 400) { e.stopPropagation(); return; }
       const m = e.target.closest('[data-fmenu]'); if (m) { e.stopPropagation(); api.send('folderMenu', m.dataset.fmenu); }
     }, true);
     el.addEventListener('contextmenu', (e) => { const h = e.target.closest('.fhead'); if (h) { e.preventDefault(); e.stopPropagation(); api.send('folderMenu', h.dataset.fhead); } }, true);

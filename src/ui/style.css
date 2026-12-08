@@ -523,3 +523,4 @@ body.tab-dragging.near-top #vtabs .vpinned.empty { display: flex; position: stic
 body.tab-dragging.near-top #vtabs .vpinned.empty .vhint { flex: 1; background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(6px); }
 body.tab-dragging.drag-folder #vtabs .vpinned.empty .vhint { opacity: .8; }
 body.tab-dragging #sbSpace.drop-into { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 8px; }
+#vtabs, #vtabs * { -webkit-user-drag: none; }
