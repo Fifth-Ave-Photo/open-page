@@ -347,6 +347,7 @@ function createWindow({ isPrivate = false, url, urls } = {}) {
   const state = { win, tabs: [], activeId: null, isPrivate, partition, panelOpen: false, findOpen: false,
     htmlFullscreen: false, wasFullscreen: false, suggest: null, suggestItems: [], suggestSel: -1 };
   windows.set(win.id, state);
+  setTimeout(() => { if (!win.isDestroyed()) ensureDrawer(state); }, 1500);   // preload the ☰ drawer
 
   // The browser UI itself must never navigate away (e.g. a dropped link) or open popups.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -632,7 +633,7 @@ function layout(state) {
   const kind = pageKindOf(t.url);
   t.view.setVisible(!kind);
   if (!state.win.webContents.isDestroyed()) { state.win.webContents.send('panelWidth', kind ? 0 : pw); state.win.webContents.send('pageTab', kind); }
-  if (state.drawerOpen && state.drawer) { const [cw, ch] = state.win.getContentSize(); state.drawer.setBounds({ x: 0, y: 0, width: cw, height: ch }); state.win.contentView.addChildView(state.drawer); }
+  if (state.drawerOpen && state.drawer) { state.drawer.setBounds(drawerBounds(state)); state.win.contentView.addChildView(state.drawer); }
 }
 function layoutAll() { for (const s of windows.values()) layout(s); }
 
@@ -900,20 +901,31 @@ function ensureDrawer(state) {
   v.webContents.on('before-input-event', (e, input) => {      // keep shortcuts like ⌘T working while the menu is open
     if (input.type === 'keyDown' && (input.meta || input.control) && input.key.length === 1) { closeDrawer(state, true); handleShortcut(state, e, input); }
   });
+  v.setVisible(false);
+  state.win.contentView.addChildView(v);
   state.drawer = v;
   return v;
 }
 const zoomPct = (state) => { const wc = activeTab(state)?.view?.webContents; return wc ? Math.round(wc.getZoomFactor() * 100) : 100; };
+// The drawer sits below the tab strip and toolbar, so the ☰ button stays clickable (it toggles the drawer) and
+// none of it overlaps the window's draggable title area (which would swallow clicks on its ✕ on macOS).
+function drawerBounds(state) {
+  const [w, h] = state.win.getContentSize();
+  const top = Math.min(chromeHeight(state), h);
+  return { x: 0, y: top, width: w, height: Math.max(0, h - top) };
+}
 function openDrawer(state) {
   if (state.drawerOpen) return closeDrawer(state);
   hideSuggest(state);
   const v = ensureDrawer(state);
-  const [w, h] = state.win.getContentSize();
-  v.setBounds({ x: 0, y: 0, width: w, height: h });
-  state.win.contentView.addChildView(v);
+  clearTimeout(state.drawerTimer);
+  v.setBounds(drawerBounds(state));
+  state.win.contentView.addChildView(v);           // on top
+  v.setVisible(true);
   state.drawerOpen = true;
   const data = { theme: themeClass(), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate };
-  const send = () => { v.webContents.send('drawer-open', data); v.webContents.focus(); };
+  // give the compositor a frame to show the (still transparent) layer before the slide starts
+  const send = () => setTimeout(() => { if (state.drawerOpen) { v.webContents.send('drawer-open', data); v.webContents.focus(); } }, 16);
   if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
 }
 function closeDrawer(state, instant) {
@@ -927,10 +939,10 @@ function closeDrawer(state, instant) {
 function drawerGone(state) {
   clearTimeout(state.drawerTimer);
   if (state.drawerOpen || !state.drawer || state.win.isDestroyed()) return;
-  try { state.win.contentView.removeChildView(state.drawer); } catch {}
+  try { state.drawer.setVisible(false); } catch {}    // kept loaded, so the next open is instant
   activeTab(state)?.view?.webContents.focus();
 }
-const drawerState = (sender) => { for (const s of windows.values()) if (s.drawer && s.drawer.webContents === sender) return s; };
+const drawerState = (sender) => { for (const s of windows.values()) if (s.drawer && !s.drawer.webContents.isDestroyed() && s.drawer.webContents.id === sender.id) return s; };
 ipcMain.on('showMenu', (e) => { const s = stateFor(e.sender); if (s) openDrawer(s); });
 ipcMain.on('drawer-dismiss', (e) => { const s = drawerState(e.sender); if (s) closeDrawer(s); });
 ipcMain.on('drawer-closed', (e) => { const s = drawerState(e.sender); if (s) drawerGone(s); });

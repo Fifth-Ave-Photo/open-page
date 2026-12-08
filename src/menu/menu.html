@@ -11,12 +11,13 @@
   body.accent-blue { --accent: #4c8dff; } body.accent-purple { --accent: #a07bff; } body.accent-green { --accent: #3ecf8e; } body.accent-pink { --accent: #ff6fae; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
     font: 13.5px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  #shade { position: fixed; inset: 0; background: rgba(0,0,0,.28); opacity: 0; transition: opacity .22s ease; }
+  #shade { position: fixed; inset: 0; background: rgba(0,0,0,.22); opacity: 0; transition: opacity .2s ease; will-change: opacity; }
   #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: var(--w); background: var(--bg); color: var(--text);
-    border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(0,0,0,.28); display: flex; flex-direction: column;
-    transform: translateX(105%); transition: transform .26s cubic-bezier(.2,.8,.2,1); backdrop-filter: blur(30px) saturate(170%); }
+    border-left: 1px solid var(--line); box-shadow: -12px 0 28px rgba(0,0,0,.25); display: flex; flex-direction: column;
+    transform: translate3d(105%,0,0); transition: transform .22s cubic-bezier(.25,.9,.3,1); will-change: transform; }
+  body.glass #drawer { backdrop-filter: blur(24px) saturate(160%); }
   body.open #shade { opacity: 1; }
-  body.open #drawer { transform: none; }
+  body.open #drawer { transform: translate3d(0,0,0); }
   @media (prefers-reduced-motion: reduce) { #shade, #drawer { transition: none; } }
   header { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; }
   header img { width: 34px; height: 34px; border-radius: 9px; }
