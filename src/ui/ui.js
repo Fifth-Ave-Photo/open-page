@@ -92,7 +92,7 @@ function renderBookmarks() {
   bar.innerHTML = state.bookmarks.length
     ? state.bookmarks.map(b => `<button class="bm" data-url="${esc(b.url)}" title="${esc(b.url)}">
         <img src="${esc(faviconFor(b.url))}">${esc(b.title)}</button>`).join('')
-    : '<span class="bm-empty">Press Ctrl+D or the ☆ to bookmark a page</span>';
+    : `<span class="bm-empty">Press ${api.platform === 'darwin' ? '⌘D' : 'Ctrl+D'} or the ☆ to bookmark a page · right-click here to add one</span>`;
 }
 
 api.on('tabs', (s) => {
@@ -114,6 +114,14 @@ api.on('focus', (what) => {
   if (what === 'settings') openPanel('settings');
   if (what === 'blur-address') { sugCount = 0; sugSel = -1; address.blur(); }
   if (what.startsWith && what.startsWith('panel:')) openPanel(what.slice(6));
+  if (what.startsWith && (what.startsWith('bmedit:') || what === 'bmadd')) {
+    const url = what.startsWith('bmedit:') ? what.slice(7) : null;
+    const go = (n) => {
+      if (panelKind === 'bookmarks' && $('#panelBody .bm-tools')) return url ? bookmarkForm(url, state.bookmarks.find(b => b.url === url)) : bookmarkForm(null);
+      if (n) setTimeout(() => go(n - 1), 120);
+    };
+    go(15);
+  }
   if (what.startsWith && what.startsWith('scroll:')) {
     const go = (n) => { const el = document.getElementById(what.slice(7)); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (n) setTimeout(() => go(n - 1), 150); };
     go(10);
@@ -240,6 +248,11 @@ $('#addressForm').addEventListener('submit', (e) => {
   address.blur();
 });
 
+$('#bookmarksBar').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const b = e.target.closest('.bm');
+  api.send('bookmarkMenu', b ? b.dataset.url : null);
+});
 $('#bookmarksBar').addEventListener('click', (e) => {
   const b = e.target.closest('[data-url]');
   if (b) { closeOverlays(); api.send('navigate', b.dataset.url); }

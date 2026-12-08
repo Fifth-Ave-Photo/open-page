@@ -427,7 +427,7 @@ function attachView(state, tab, url) {
       const z = Number(S('defaultZoom')) || 100;
       if (z !== 100) wc.setZoomFactor(z / 100);
     }
-    if (!state.isPrivate && !isInternal(u)) store.addHistory(u, wc.getTitle());
+    if (!state.isPrivate && !isInternal(u)) { store.addHistory(u, wc.getTitle()); refreshMenuSoon(); }
     sync(state);
   };
   wc.on('did-navigate', (_, u) => onNav(u, true));
@@ -513,6 +513,7 @@ function activateTab(state, id) {
 function pushClosed(tab) {
   closedTabs.push({ url: tab.url, title: tab.title });
   if (closedTabs.length > 25) closedTabs.shift();
+  refreshMenuSoon();
 }
 
 function closeTab(state, id) {
@@ -671,7 +672,7 @@ function saveSession() {
   store.setSession(urls);
 }
 
-function syncAll() { for (const s of windows.values()) sync(s); }
+function syncAll() { for (const s of windows.values()) sync(s); refreshMenuSoon(); }
 
 /* ---------------- address bar & suggestions ---------------- */
 function looksLikeUrl(text) {
@@ -818,7 +819,7 @@ function run(state, action, arg) {
     case 'addBookmark': { const u = cleanBookmarkUrl(arg && arg.url); if (u) { store.addBookmark(u, (arg.title || '').trim()); syncAll(); } return; }
     case 'updateBookmark': { const u = cleanBookmarkUrl(arg && arg.url); if (u) { store.updateBookmark(arg.oldUrl, u, (arg.title || '').trim()); syncAll(); } return; }
     case 'moveBookmark': store.moveBookmark(arg.url, arg.delta); return syncAll();
-    case 'removeHistory': return store.removeHistory(Array.isArray(arg) ? arg : []);
+    case 'removeHistory': store.removeHistory(Array.isArray(arg) ? arg : []); return refreshMenuSoon();
     case 'toggleAdblock': store.setting('adblock', !S('adblock')); syncAll(); broadcast('settings', uiSettings()); return wc?.reload();
     case 'panel':
       state.panelOpen = !!arg; if (arg) hideSuggest(state); layout(state);
@@ -828,7 +829,7 @@ function run(state, action, arg) {
     case 'suggestHide': return hideSuggest(state);
     case 'suggestSelect': return selectSuggest(state, arg);
     case 'suggestPick': return pickSuggest(state, arg);
-    case 'clearHistory': return store.clearHistory();
+    case 'clearHistory': store.clearHistory(); return refreshMenuSoon();
     case 'newWindow': return createWindow();
     case 'newPrivateWindow': return createWindow({ isPrivate: true });
     case 'exitFullscreen': return exitHtmlFullscreen(state);
@@ -1212,6 +1213,36 @@ function cleanBookmarkUrl(u) {
   try { const x = new URL(u); return /^(https?|file|ftp):$/.test(x.protocol) ? x.href : ''; } catch { return ''; }
 }
 
+// Right-click on the bookmarks bar
+ipcMain.on('bookmarkMenu', (e, url) => {
+  const s = stateFor(e.sender); if (!s) return;
+  const b = url && store.get().bookmarks.find(x => x.url === url);
+  const items = b ? [
+    { label: 'Open', click: () => run(s, 'navigate', b.url) },
+    { label: 'Open in New Tab', click: () => createTab(s, b.url) },
+    { label: 'Open in New Window', click: () => createWindow({ url: b.url }) },
+    { type: 'separator' },
+    { label: 'Edit…', click: () => { openPageTab(s, 'bookmarks'); setTimeout(() => s.win.webContents.send('focus', 'bmedit:' + b.url), 300); } },
+    { label: 'Copy Link', click: () => require('electron').clipboard.writeText(b.url) },
+    { label: 'Delete', click: () => { store.removeBookmark(b.url); syncAll(); buildMenu(); } },
+    { type: 'separator' }
+  ] : [];
+  const t = activeTab(s);
+  items.push(
+    { label: 'Add Bookmark…', click: () => { openPageTab(s, 'bookmarks'); setTimeout(() => s.win.webContents.send('focus', 'bmadd'), 300); } },
+    ...(t && /^https?:/.test(t.url) && !store.isBookmarked(t.url) ? [{ label: 'Bookmark This Page', click: () => { store.addBookmark(t.url, t.title); syncAll(); buildMenu(); } }] : []),
+    { label: 'Bookmark Manager', click: () => openPageTab(s, 'bookmarks') },
+    { type: 'separator' },
+    { label: 'Show Bookmarks Bar', type: 'checkbox', checked: !!S('showBookmarks'), click: () => run(s, 'toggleBookmarksBar') }
+  );
+  Menu.buildFromTemplate(items).popup({ window: s.win });
+});
+
+// Menu-bar History & Bookmarks menus list real entries, like Chrome. Rebuilt when they change (throttled).
+let menuTimer = null;
+function refreshMenuSoon() { clearTimeout(menuTimer); menuTimer = setTimeout(buildMenu, 1500); }
+const menuLabel = (t, u) => { const s = (t || u || '').replace(/\s+/g, ' ').trim(); return s.length > 60 ? s.slice(0, 57) + '…' : s; };
+
 function runFocused(action, arg) {
   const w = BrowserWindow.getFocusedWindow();
   const s = (w && windows.get(w.id)) || [...windows.values()][0];
@@ -1262,11 +1293,34 @@ function buildMenu() {
         { type: 'separator' },
         { label: 'Collapse/Expand Vertical Tabs', click: act('toggleSidebar') }
       ] },
-      { label: 'History', click: act('history') },
       { label: 'Downloads', click: act('downloadsPanel') },
       { type: 'separator' },
       { label: 'Developer Tools', click: act('devtools') },
       { role: 'togglefullscreen' }
+    ] },
+    { label: 'History', submenu: [
+      { label: 'Back', accelerator: IS_MAC ? 'Cmd+[' : 'Alt+Left', registerAccelerator: false, click: act('back') },
+      { label: 'Forward', accelerator: IS_MAC ? 'Cmd+]' : 'Alt+Right', registerAccelerator: false, click: act('forward') },
+      { label: 'Home', click: act('home') },
+      { type: 'separator' },
+      { label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', registerAccelerator: false, click: act('reopenClosed') },
+      ...(closedTabs.length ? [{ label: 'Recently Closed', submenu: closedTabs.slice(-10).reverse().map(c => ({ label: menuLabel(c.title, c.url), click: () => runFocused('newTab', c.url) })) }] : []),
+      { type: 'separator' },
+      { label: 'Recently Visited', enabled: false },
+      ...store.get().history.filter((h, i, a) => /^https?:/.test(h.url) && a.findIndex(x => x.url === h.url) === i).slice(0, 15)
+        .map(h => ({ label: menuLabel(h.title, h.url), click: () => runFocused('newTab', h.url) })),
+      { type: 'separator' },
+      { label: 'Show Full History', accelerator: 'CmdOrCtrl+Y', registerAccelerator: false, click: () => runFocused('openPage', 'history') },
+      { label: 'Clear Browsing Data…', accelerator: 'CmdOrCtrl+Shift+Backspace', registerAccelerator: false, click: act('clearData') }
+    ] },
+    { label: 'Bookmarks', submenu: [
+      { label: 'Bookmark This Tab', accelerator: 'CmdOrCtrl+D', registerAccelerator: false, click: act('toggleBookmark') },
+      { label: 'Add Bookmark…', click: () => { runFocused('openPage', 'bookmarks'); const w = BrowserWindow.getFocusedWindow(); if (w) setTimeout(() => w.webContents.send('focus', 'bmadd'), 300); } },
+      { label: 'Bookmark Manager', accelerator: 'Alt+CmdOrCtrl+B', registerAccelerator: false, click: () => runFocused('openPage', 'bookmarks') },
+      { label: 'Show Bookmarks Bar', type: 'checkbox', checked: !!S('showBookmarks'), accelerator: 'CmdOrCtrl+Shift+B', registerAccelerator: false, click: act('toggleBookmarksBar') },
+      { type: 'separator' },
+      ...(store.get().bookmarks.length ? store.get().bookmarks.map(b => ({ label: menuLabel(b.title, b.url), click: () => runFocused('newTab', b.url) }))
+        : [{ label: 'No bookmarks yet', enabled: false }])
     ] },
     { role: 'windowMenu' }
   ];
