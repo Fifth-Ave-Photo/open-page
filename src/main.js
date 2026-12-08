@@ -1337,7 +1337,14 @@ function buildMenu() {
       ...(store.get().bookmarks.length ? store.get().bookmarks.map(b => ({ label: menuLabel(b.title, b.url), click: () => runFocused('newTab', b.url) }))
         : [{ label: 'No bookmarks yet', enabled: false }])
     ] },
-    { role: 'windowMenu' }
+    { role: 'windowMenu' },
+    { role: 'help', submenu: [
+      { label: 'Open Page Website', click: () => runFocused('newTab', 'https://openpagebrowser.com/') },
+      { label: 'Privacy Policy', click: () => runFocused('newTab', 'https://openpagebrowser.com/privacy-policy/') },
+      { label: 'Terms of Use', click: () => runFocused('newTab', 'https://openpagebrowser.com/terms/') },
+      { type: 'separator' },
+      { label: 'About Open Page', click: () => runFocused('openPage', 'about') }
+    ] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

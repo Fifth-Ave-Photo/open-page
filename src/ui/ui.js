@@ -860,8 +860,11 @@ function renderAbout() {
     <div class="ab-head"><img src="openpage://pages/logo.png" alt=""><div><h1>Open Page</h1>
       <p>Version ${esc(info.version || '')} (${arch}) · Chromium ${esc(info.chromium || '')}</p></div></div>
     <div class="ab-card">${updateStatusHTML(u)}</div>
-    <p class="ab-foot">Open Page checks for updates automatically and installs them in the background.
+    <p class="ab-foot">Open Page checks for updates and lets you know when one is ready to install.
       <a href="#" data-ext="https://openpagebrowser.com/">openpagebrowser.com</a></p>
+    <p class="ab-foot">© ${new Date().getFullYear()} Metropolis Entertainment Services, Inc. ·
+      <a href="#" data-ext="https://openpagebrowser.com/privacy-policy/">Privacy Policy</a> ·
+      <a href="#" data-ext="https://openpagebrowser.com/terms/">Terms of Use</a></p>
   </div>`;
 }
 panelBody.addEventListener('click', async (e) => {
