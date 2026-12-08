@@ -14,6 +14,7 @@ const DEFAULTS = {
   sessionTabs: [],            // [{ url, title, spaceId, pinned }] — pinned tabs always come back; the rest with "Continue where you left off"
   profiles: [{ id: 'default', name: 'Personal' }],
   spaces: [{ id: 'space-1', name: 'Personal', color: 'amber', profile: 'default' }],
+  folders: [],                // [{ id, name, spaceId, pinned, collapsed }] — Arc-style tab folders in the side tab list
   permissions: {},            // { "https://site": { camera: "allow", geolocation: "block", ... } }
   settings: {
     // appearance
@@ -67,6 +68,8 @@ function load() {
     data.spaces.forEach(sp => { if (!data.profiles.some(p => p.id === sp.profile)) sp.profile = 'default'; });
     data.spaces.forEach(sp => { const m = /^Space (\d+)$/.exec(sp.name || ''); if (m) sp.name = 'Block ' + m[1]; });   // spaces are now called blocks
     if (!Array.isArray(data.sessionTabs)) data.sessionTabs = [];
+    if (!Array.isArray(data.folders)) data.folders = [];
+    data.folders = data.folders.filter(f => f && f.id && data.spaces.some(sp => sp.id === f.spaceId));
   } catch {
     data = structuredClone(DEFAULTS);
   }
@@ -164,6 +167,7 @@ module.exports = {
     data.sessionTabs = list; save();
   },
   setSpaces(list) { load(); data.spaces = list; save(); },
+  setFolders(list) { load(); data.folders = list; save(); },
   setProfiles(list) { load(); data.profiles = list; save(); },
   setSession(urls) {
     load();

@@ -405,9 +405,10 @@ function deleteSpace(id) {
   if (list.length < 2 || !spaceById(id)) return;
   const rest = list.filter(x => x.id !== id);
   store.setSpaces(rest);
+  store.setFolders(foldersList().map(f => (f.spaceId === id ? { ...f, spaceId: rest[0].id } : f)));
   // Tabs from the deleted space move to the first remaining space (nothing is lost).
   for (const st of windows.values()) if (!st.isPrivate) {
-    for (const t of st.tabs) if (t.spaceId === id) moveTabToSpace(st, t, rest[0].id, { quiet: true });
+    for (const t of st.tabs) if (t.spaceId === id) { const fid = t.folderId, pin = t.pinned; moveTabToSpace(st, t, rest[0].id, { quiet: true }); t.folderId = fid; t.pinned = pin; }
     if (st.spaceId === id) { st.spaceId = null; switchSpace(st, rest[0].id); }
   }
   spacesChanged();
@@ -417,7 +418,7 @@ function moveTabToSpace(state, tab, spaceId, { quiet } = {}) {
   const from = tab.spaceId, wasActive = tab.id === state.activeId;
   if (profileOf(from) !== profileOf(spaceId)) detachForProfile(state, tab);
   else if (wasActive && tab.view) { try { state.win.contentView.removeChildView(tab.view); } catch {} }
-  tab.spaceId = spaceId; tab.pinned = false;
+  tab.spaceId = spaceId; tab.pinned = false; tab.folderId = null;
   if (wasActive && !quiet) {
     state.activeId = null;
     const left = spaceTabs(state);
@@ -446,6 +447,88 @@ async function deleteProfile(id) {
   spacesChanged();
 }
 function spacesChanged() { syncAll(); broadcast('settings', uiSettings()); buildMenu(); }
+
+/* ---------------- folders (side tab list) ---------------- */
+const foldersList = () => store.get().folders || [];
+const folderById = (id) => foldersList().find(f => f.id === id);
+const saveFolders = (list) => { store.setFolders(list); syncAll(); };
+// Pinned tabs (and tabs in pinned folders) stay together at the front, in order — the top tab strip relies on that.
+const pinnedFirst = (state) => { state.tabs = [...state.tabs.filter(t => t.pinned), ...state.tabs.filter(t => !t.pinned)]; };
+function newFolder(state, { name, pinned = false, tabId } = {}) {
+  if (state.isPrivate) return null;
+  const f = { id: newId('folder'), name: String(name || '').trim().slice(0, 40) || 'New Folder', spaceId: state.spaceId, pinned: !!pinned, collapsed: false };
+  store.setFolders([...foldersList(), f]);
+  const tab = tabId && state.tabs.find(t => t.id === tabId);
+  if (tab) moveTabTo(state, tab, { folderId: f.id, beforeId: null });
+  else syncAll();
+  state.win.webContents.send('focus', 'renameFolder:' + f.id);    // start typing its name right away
+  return f;
+}
+function updateFolder(id, patch = {}) {
+  const list = foldersList().map(f => ({ ...f }));
+  const f = list.find(x => x.id === id); if (!f) return;
+  if (typeof patch.name === 'string' && patch.name.trim()) f.name = patch.name.trim().slice(0, 40);
+  if (typeof patch.collapsed === 'boolean') f.collapsed = patch.collapsed;
+  if (typeof patch.pinned === 'boolean' && patch.pinned !== f.pinned) {
+    f.pinned = patch.pinned;
+    for (const st of windows.values()) { for (const t of st.tabs) if (t.folderId === id) t.pinned = f.pinned; pinnedFirst(st); }
+  }
+  saveFolders(list);
+}
+function deleteFolder(id, { closeTabs = false } = {}) {
+  if (!folderById(id)) return;
+  store.setFolders(foldersList().filter(f => f.id !== id));
+  for (const st of windows.values()) {
+    const inside = st.tabs.filter(t => t.folderId === id);
+    for (const t of inside) t.folderId = null;          // tabs keep their pinned state and stay open
+    if (closeTabs) for (const t of inside) closeTab(st, t.id);
+  }
+  syncAll();
+}
+// Moving a folder up/down among the folders of its section, or into/out of the pinned section.
+function moveFolder(state, id, { beforeFolderId = null, pinned } = {}) {
+  const list = foldersList().map(f => ({ ...f }));
+  const f = list.find(x => x.id === id); if (!f) return;
+  if (typeof pinned === 'boolean' && pinned !== f.pinned) {
+    f.pinned = pinned;
+    for (const st of windows.values()) { for (const t of st.tabs) if (t.folderId === id) t.pinned = pinned; pinnedFirst(st); }
+  }
+  list.splice(list.indexOf(f), 1);
+  const b = beforeFolderId ? list.findIndex(x => x.id === beforeFolderId) : -1;
+  list.splice(b < 0 ? list.length : b, 0, f);
+  saveFolders(list);
+}
+// Put a tab anywhere in the side list: into a folder (or out of one), pinned or not, before another tab or at the end of that group.
+function moveTabTo(state, tab, { folderId = null, pinned, beforeId = null } = {}) {
+  const f = folderId ? folderById(folderId) : null;
+  if (f && f.spaceId !== tab.spaceId) return;
+  tab.folderId = f ? f.id : null;
+  tab.pinned = f ? !!f.pinned : (typeof pinned === 'boolean' ? pinned : tab.pinned);
+  state.tabs.splice(state.tabs.indexOf(tab), 1);
+  const before = beforeId != null ? state.tabs.find(t => t.id === beforeId) : null;
+  if (before) state.tabs.splice(state.tabs.indexOf(before), 0, tab);
+  else {
+    const same = state.tabs.filter(t => t.spaceId === tab.spaceId && (t.folderId || null) === tab.folderId && !!t.pinned === !!tab.pinned);
+    if (same.length) state.tabs.splice(state.tabs.indexOf(same[same.length - 1]) + 1, 0, tab);
+    else state.tabs.push(tab);
+  }
+  pinnedFirst(state);
+  sync(state);
+  saveSession();
+}
+function folderMenu(state, id) {
+  const f = folderById(id); if (!f) return;
+  const inside = state.tabs.filter(t => t.folderId === id);
+  Menu.buildFromTemplate([
+    { label: 'New Tab in Folder', click: () => { const t = createTab(state, undefined, { spaceId: f.spaceId }); moveTabTo(state, t, { folderId: id }); } },
+    { label: 'Rename Folder', click: () => state.win.webContents.send('focus', 'renameFolder:' + id) },
+    { label: f.pinned ? 'Unpin Folder' : 'Pin Folder', click: () => updateFolder(id, { pinned: !f.pinned }) },
+    { label: f.collapsed ? 'Expand Folder' : 'Collapse Folder', click: () => updateFolder(id, { collapsed: !f.collapsed }) },
+    { type: 'separator' },
+    { label: 'Delete Folder (Keep Tabs)', click: () => deleteFolder(id) },
+    { label: `Delete Folder and Close ${inside.length} Tab${inside.length === 1 ? '' : 's'}`, enabled: inside.length > 0, click: () => deleteFolder(id, { closeTabs: true }) }
+  ]).popup({ window: state.win });
+}
 
 function spaceMenu(state, id) {
   const sp = spaceById(id); if (!sp) return;
@@ -512,7 +595,8 @@ function createWindow({ isPrivate = false, url, urls, restoreTabs } = {}) {
     const saved = (restoreTabs || []).filter(x => x && x.url && (spaceById(x.spaceId) || (x.spaceId = firstSpaceId())));
     for (const x of saved) {
       state.tabs.push({ id: ++tabSeq, view: null, wcId: null, title: x.title || x.url, url: x.url, loading: false, favicon: null,
-        blocked: 0, pinned: !!x.pinned, muted: false, audible: false, sleeping: true, lastActive: 0, spaceId: x.spaceId });
+        blocked: 0, pinned: !!x.pinned, muted: false, audible: false, sleeping: true, lastActive: 0, spaceId: x.spaceId,
+        folderId: x.folderId && folderById(x.folderId) && folderById(x.folderId).spaceId === x.spaceId ? x.folderId : null });
     }
     const list = urls && urls.length ? urls : [url];
     const firstSaved = saved.length && !url && !(urls && urls.length) ? state.tabs.find(t => t.spaceId === state.spaceId && !t.pinned) || state.tabs.find(t => t.spaceId === state.spaceId) : null;
@@ -728,6 +812,7 @@ function moveTab(state, id, to) {
 }
 
 function setPinned(state, tab, pinned) {
+  if (tab.folderId) { const f = folderById(tab.folderId); if (f && !!f.pinned !== !!pinned) tab.folderId = null; }
   tab.pinned = pinned;
   placeInSpace(state, tab, pinned ? Infinity : 0);
   sync(state);
@@ -747,6 +832,12 @@ function tabMenu(state, id) {
     { label: tab.pinned ? 'Unpin Tab' : 'Pin Tab', click: () => setPinned(state, tab, !tab.pinned) },
     { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', click: () => { tab.muted = !tab.muted; wc.setAudioMuted(tab.muted); sync(state); } },
     { label: 'Bookmark Tab', enabled: !isInternal(tab.url), click: () => { if (!store.isBookmarked(tab.url)) store.toggleBookmark(tab.url, tab.title); syncAll(); } },
+    ...(state.isPrivate ? [] : [{ label: 'Add to Folder', submenu: [
+      ...foldersList().filter(f => f.spaceId === tab.spaceId).map(f => ({ label: f.name + (f.pinned ? '  (pinned)' : ''), type: 'radio', checked: tab.folderId === f.id, click: () => moveTabTo(state, tab, { folderId: f.id }) })),
+      ...(foldersList().some(f => f.spaceId === tab.spaceId) ? [{ type: 'separator' }] : []),
+      { label: 'New Folder', click: () => newFolder(state, { tabId: tab.id, pinned: tab.pinned }) }
+    ] }]),
+    ...(tab.folderId ? [{ label: 'Remove from Folder', click: () => moveTabTo(state, tab, { folderId: null, pinned: tab.pinned }) }] : []),
     ...(state.isPrivate ? [] : [{ label: 'Move Tab to Block', submenu: [
       ...spacesList().map(sp => ({ label: sp.name, type: 'radio', checked: tab.spaceId === sp.id, click: () => moveTabToSpace(state, tab, sp.id) })),
       { type: 'separator' },
@@ -850,9 +941,10 @@ function sync(state) {
     spaces: state.isPrivate ? [] : spacesList().map(sp => ({ ...sp, profileName: (profilesList().find(p => p.id === sp.profile) || {}).name || '',
       count: state.tabs.filter(t => t.spaceId === sp.id).length })),
     profiles: profilesList(),
+    folders: state.isPrivate ? [] : foldersList().filter(f => f.spaceId === state.spaceId),
     tabs: spaceTabs(state).map(x => ({
       id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] || x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
-      favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping, page: !!pageKindOf(x.url)
+      favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping, page: !!pageKindOf(x.url), folderId: x.folderId || null
     }))
   });
   if (t) state.win.setTitle(`${t.title} — Open Page${state.isPrivate ? ' (Private)' : ''}`);
@@ -866,7 +958,7 @@ function saveSession() {
     const u = isInternal(t.url) ? displayUrl(t.url) : t.url;     // a page that failed to load keeps its real address
     if (!u) continue;
     urls.push(u);
-    tabsOut.push({ url: u, title: t.title, spaceId: t.spaceId, pinned: !!t.pinned });
+    tabsOut.push({ url: u, title: t.title, spaceId: t.spaceId, pinned: !!t.pinned, folderId: t.folderId || null });
   }
   store.setSession(urls);
   if (windows.size) store.setSessionTabs(tabsOut);
@@ -979,6 +1071,15 @@ function run(state, action, arg) {
     }
     case 'selectTab': { const list = spaceTabs(state); const x = arg === 9 ? list[list.length - 1] : list[arg - 1]; if (x) activateTab(state, x.id); return; }
     case 'switchSpace': return switchSpace(state, arg);
+    case 'newFolder': return newFolder(state, arg || {});
+    case 'renameFolder': return arg && updateFolder(arg.id, { name: arg.name });
+    case 'toggleFolder': { const f = folderById(arg); return f && updateFolder(arg, { collapsed: !f.collapsed }); }
+    case 'pinFolder': return arg && updateFolder(arg.id, { pinned: !!arg.pinned });
+    case 'deleteFolder': return arg && deleteFolder(arg.id || arg, { closeTabs: !!arg.closeTabs });
+    case 'folderMenu': return folderMenu(state, arg);
+    case 'moveFolder': return arg && moveFolder(state, arg.id, arg);
+    case 'placeTab': { const t = arg && state.tabs.find(x => x.id === arg.id); return t && moveTabTo(state, t, arg); }
+    case 'tabToSpace': { const t = arg && state.tabs.find(x => x.id === arg.id); return t && moveTabToSpace(state, t, arg.spaceId); }
     case 'focusScroll': return state.win.webContents.send('focus', 'scroll:' + arg);
     case 'selectSpace': { const sp = spacesList()[arg - 1]; if (sp) switchSpace(state, sp.id); return; }
     case 'nextSpace': return cycleSpace(state, 1);
@@ -988,6 +1089,12 @@ function run(state, action, arg) {
     case 'spacePicker': return spacePicker(state);
     case 'updateSpace': return arg && updateSpace(arg.id, arg);
     case 'deleteSpace': return deleteSpace(arg);
+    case 'deleteSpaceAsk': {
+      const sp = spaceById(arg || state.spaceId); if (!sp || spacesList().length < 2) return;
+      return dialog.showMessageBox(state.win, { type: 'question', buttons: ['Delete Block', 'Cancel'], defaultId: 1, cancelId: 1,
+        message: `Delete the block “${sp.name}”?`, detail: 'Its tabs and folders move to your first block. Nothing else is deleted.' })
+        .then(r => { if (r.response === 0) deleteSpace(sp.id); });
+    }
     case 'newProfile': return newProfile(arg);
     case 'renameProfile': return arg && renameProfile(arg.id, arg.name);
     case 'deleteProfile': return deleteProfile(arg);
@@ -1567,6 +1674,7 @@ function buildMenu() {
       { label: 'Previous Block', accelerator: 'CmdOrCtrl+Alt+Left', click: () => runFocused('prevSpace') },
       { type: 'separator' },
       { label: 'Create Block', click: () => runFocused('newSpace') },
+      { label: 'Delete This Block…', enabled: spacesList().length > 1, click: () => runFocused('deleteSpaceAsk') },
       { label: 'Edit Blocks & Profiles…', click: () => { runFocused('settings'); setTimeout(() => runFocused('focusScroll', 'secSpaces'), 400); } }
     ] },
     { role: 'windowMenu' },

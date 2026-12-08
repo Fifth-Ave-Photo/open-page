@@ -43,24 +43,49 @@ const active = () => state.tabs.find(t => t.id === state.activeId);
 /* ---------------- render ---------------- */
 const SPEAKER_ON = '<svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9H5z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>';
 const SPEAKER_OFF = '<svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9H5z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
-function tabHTML(t, vertical) {
-  const showTitle = !t.pinned;
+function tabHTML(t, vertical, row) {
+  const showTitle = !t.pinned || row;
   return `
-    <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned ? 'pinned' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="${vertical ? 'false' : 'true'}">
+    <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned && !row ? 'pinned' : ''} ${row ? 'in-folder' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="${vertical ? 'false' : 'true'}">
       ${t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}">` : '<span class="ph"></span>'}
       ${showTitle ? `<span class="title">${esc(t.title || 'New Tab')}</span>` : ''}
       ${t.audible || t.muted ? `<button class="audio" data-mute="${t.id}" draggable="false" title="${t.muted ? 'Unmute tab' : 'Mute tab'}" aria-label="${t.muted ? 'Unmute tab' : 'Mute tab'}">${t.muted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
-      ${t.pinned ? '' : `<button class="x" data-close="${t.id}" draggable="false" title="Close tab" aria-label="Close tab">✕</button>`}
+      ${t.pinned && !row ? '' : `<button class="x" data-close="${t.id}" draggable="false" title="Close tab" aria-label="Close tab">✕</button>`}
     </div>`;
 }
 let vDrag = null, renderHeld = false;
+const FOLDER_SVG = '<svg class="ficon" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const CHEV_SVG = '<svg class="fchev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+// Side tab list: pinned section (tiles + pinned folders), then folders and tabs. Settings, History etc. open as pages, not tabs here.
+function vtabsHTML() {
+  const shown = state.tabs.filter(t => !t.page);
+  const folders = (state.folders || []);
+  const ids = new Set(folders.map(f => f.id));
+  const loose = shown.filter(t => !t.folderId || !ids.has(t.folderId));
+  const folderHTML = (f) => {
+    const kids = shown.filter(t => t.folderId === f.id);
+    const vis = f.collapsed ? kids.filter(t => t.id === state.activeId) : kids;
+    return `<div class="vfolder ${f.collapsed ? '' : 'open'}" data-folder="${esc(f.id)}">
+      <div class="fhead" data-fhead="${esc(f.id)}" title="${esc(f.name)} — click to ${f.collapsed ? 'open' : 'close'}, drag to move, right-click for options">
+        ${CHEV_SVG}${FOLDER_SVG}<span class="fname">${esc(f.name)}</span><span class="fcount">${kids.length || ''}</span>
+        <button class="fmore" data-fmenu="${esc(f.id)}" title="Folder options" aria-label="Folder options">⋯</button></div>
+      <div class="fkids">${vis.map(t => tabHTML(t, true, true)).join('')}${!f.collapsed && !kids.length ? '<div class="fempty" data-fempty="' + esc(f.id) + '">Drag tabs here</div>' : ''}</div>
+    </div>`;
+  };
+  const pTiles = loose.filter(t => t.pinned), pFolders = folders.filter(f => f.pinned);
+  const uFolders = folders.filter(f => !f.pinned), uTabs = loose.filter(t => !t.pinned);
+  const hasPinned = pTiles.length || pFolders.length;
+  return `<div class="vsec vpinned ${hasPinned ? '' : 'empty'}" data-sec="pinned">
+      ${pTiles.length ? `<div class="pinned-row">${pTiles.map(t => tabHTML(t, true)).join('')}</div>` : ''}
+      ${pFolders.map(folderHTML).join('')}
+      ${hasPinned ? '' : '<div class="vhint">Drop here to pin</div>'}
+    </div>
+    <div class="vsec vtoday" data-sec="unpinned">${uFolders.map(folderHTML).join('')}${uTabs.map(t => tabHTML(t, true)).join('')}</div>`;
+}
 function renderTabs() {
-  if (vDrag && vDrag.active) { renderHeld = true; return; }   // don't rebuild the list under a tab you're dragging
+  if ((vDrag && vDrag.active) || document.querySelector('#vtabs .fname[contenteditable="true"]')) { renderHeld = true; return; }   // don't rebuild the list under a tab you're dragging
   if (document.body.classList.contains('vtabs')) {
-    const shown = state.tabs.filter(t => !t.page);   // Settings, History etc. open as pages, not as tabs in the side list
-    const pinned = shown.filter(t => t.pinned), rest = shown.filter(t => !t.pinned);
-    $('#vtabs').innerHTML = (pinned.length ? `<div class="pinned-row">${pinned.map(t => tabHTML(t, true)).join('')}</div>` : '')
-      + rest.map(t => tabHTML(t, true)).join('');
+    $('#vtabs').innerHTML = vtabsHTML();
     $('#tabs').innerHTML = '';
     const a = $('#vtabs .tab.active');
     if (a) a.scrollIntoView({ block: 'nearest' });
@@ -117,6 +142,7 @@ api.on('focus', (what) => {
     $('#findInput').focus(); $('#findInput').select();
   }
   if (what === 'settings') openPanel('settings');
+  if (what.startsWith && what.startsWith('renameFolder:')) renameFolderInline(what.slice(13));
   if (what === 'blur-address') { sugCount = 0; sugSel = -1; address.blur(); }
   if (what.startsWith && what.startsWith('panel:')) openPanel(what.slice(6));
   if (what.startsWith && (what.startsWith('bmedit:') || what === 'bmadd')) {
@@ -139,6 +165,24 @@ document.addEventListener('error', (e) => {
   if (img && img.tagName === 'IMG' && img.closest('.tab')) { const ph = document.createElement('span'); ph.className = 'ph'; img.replaceWith(ph); }
 }, true);
 
+function renameFolderInline(id, tries = 10) {
+  const head = document.querySelector(`#vtabs .fhead[data-fhead="${CSS.escape(id)}"]`);
+  if (!head) { if (tries) setTimeout(() => renameFolderInline(id, tries - 1), 80); return; }
+  const n = head.querySelector('.fname'), old = n.textContent;
+  renderHeld = false; vDrag = null;
+  n.contentEditable = 'true'; n.spellcheck = false; n.focus();
+  const r = document.createRange(); r.selectNodeContents(n); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  const done = (save) => {
+    n.removeEventListener('keydown', key); n.removeEventListener('blur', blur);
+    n.contentEditable = 'false';
+    const v = n.textContent.trim();
+    if (save && v && v !== old) api.send('renameFolder', { id, name: v }); else n.textContent = old;
+  };
+  const key = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true); } if (e.key === 'Escape') { e.preventDefault(); done(false); } };
+  const blur = () => done(true);
+  n.addEventListener('keydown', key); n.addEventListener('blur', blur);
+}
+
 /* ---------------- spaces (Arc-style) ---------------- */
 const SPACE_HEX = { amber: '#f5b942', blue: '#4c8dff', purple: '#a07bff', green: '#3ecf8e', pink: '#ff6fae', red: '#ff5d5d', teal: '#2ec4c4', gray: '#9aa1ae' };
 const curSpace = () => (state.spaces || []).find(x => x.id === state.spaceId);
@@ -154,7 +198,7 @@ function renderSpaces() {
     btn.title = `${sp.name} · ${sp.profileName} profile — click to switch blocks (${navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+'}1–9)`;
   }
   $('#sbSpace').hidden = !on;
-  if (on) $('#sbSpace').innerHTML = `<i></i><b>${esc(sp.name)}</b>${(state.profiles || []).length > 1 && sp.profileName !== sp.name ? `<span>${esc(sp.profileName)}</span>` : ''}`;
+  if (on) $('#sbSpace').innerHTML = `<i></i><b>${esc(sp.name)}</b>${(state.profiles || []).length > 1 && sp.profileName !== sp.name ? `<span>${esc(sp.profileName)}</span>` : ''}<button class="sb-more" data-spmenu title="Block options — rename, color, profile, delete" aria-label="Block options">⋯</button>`;
   $('#sbSpaces').hidden = !on;
   if (on) $('#sbSpaces').innerHTML = list.map((x, i) => `<button class="sp-dot ${x.id === state.spaceId ? 'on' : ''}" data-space="${esc(x.id)}"
       style="--c:${SPACE_HEX[x.color] || SPACE_HEX.amber}" title="${esc(x.name)} (${esc(x.profileName)})${i < 9 ? ' — ' + (navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+') + (i + 1) : ''}">${esc((x.name || '?').trim().charAt(0).toUpperCase())}</button>`).join('')
@@ -167,6 +211,8 @@ $('#sbSpaces').addEventListener('click', (e) => {
   if (e.target.closest('[data-newspace]')) { closeOverlays(); api.send('newSpace'); }
 });
 $('#sbSpaces').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-space]'); if (b) { e.preventDefault(); api.send('spaceMenu', b.dataset.space); } });
+$('#sbSpace').addEventListener('click', (e) => { if (e.target.closest('[data-spmenu]') && state.spaceId) api.send('spaceMenu', state.spaceId); });
+$('#sbFolder').onclick = () => { closeOverlays(); api.send('newFolder', {}); };
 $('#sbSpace').addEventListener('contextmenu', (e) => { e.preventDefault(); if (state.spaceId) api.send('spaceMenu', state.spaceId); });
 // Two-finger swipe sideways on the tab list switches spaces, like Arc.
 (() => {
@@ -218,54 +264,92 @@ function bindTabList(el, vertical) {
     return els.length;
   };
   if (vertical) {
-    // Vertical tabs: press and drag with the mouse to reorder (pointer-based, so it works the same on Mac, Windows and Linux).
+    // Side tabs: press and drag tabs or folders with the mouse — reorder, drop into or out of a folder,
+    // drop in the pinned area to pin, or onto a block button to move a tab to that block.
     el.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || e.target.closest('[data-close], [data-mute]')) return;
-      const tab = e.target.closest('.tab'); if (!tab) return;
-      vDrag = { id: +tab.dataset.id, y0: e.clientY, x0: e.clientX, active: false, to: null };
+      if (e.button !== 0 || e.target.closest('[data-close], [data-mute], [data-fmenu], .fname[contenteditable="true"]')) return;
+      const tab = e.target.closest('.tab'), head = e.target.closest('.fhead');
+      if (tab) vDrag = { kind: 'tab', id: +tab.dataset.id, y0: e.clientY, x0: e.clientX, active: false, target: null };
+      else if (head) vDrag = { kind: 'folder', id: head.dataset.fhead, y0: e.clientY, x0: e.clientX, active: false, target: null };
     });
+    const clearMarks = () => {
+      document.querySelectorAll('.drop-before, .drop-after, .drop-into, .drop-end').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-end'));
+    };
+    const dragEl = () => (vDrag.kind === 'tab' ? el.querySelector(`.tab[data-id="${vDrag.id}"]`) : el.querySelector(`.vfolder[data-folder="${CSS.escape(vDrag.id)}"]`));
+    function findTarget(x, y) {
+      const hit = document.elementFromPoint(x, y);
+      if (!hit) return null;
+      const dot = hit.closest('#sbSpaces [data-space]');
+      if (dot && vDrag.kind === 'tab') return { type: 'space', spaceId: dot.dataset.space, mark: dot, cls: 'drop-into' };
+      if (hit.closest('#sbSpace') && vDrag.kind === 'tab') return { type: 'tab', folderId: null, pinned: true, beforeId: null, mark: el.querySelector('.vpinned'), cls: 'drop-end' };
+      if (!hit.closest('#vtabs')) return null;
+      const sec = hit.closest('.vsec'), pinned = !!(sec && sec.dataset.sec === 'pinned');
+      if (vDrag.kind === 'folder') {
+        const fo = hit.closest('.vfolder');
+        if (fo && fo.dataset.folder !== vDrag.id) {
+          const r = fo.querySelector('.fhead').getBoundingClientRect();
+          const before = y < r.top + r.height / 2;
+          const list = [...fo.parentElement.querySelectorAll(':scope > .vfolder')].filter(n => n.dataset.folder !== vDrag.id);
+          const nxt = before ? fo : list[list.indexOf(fo) + 1];
+          return { type: 'folder', beforeFolderId: nxt ? nxt.dataset.folder : null, pinned: fo.closest('.vsec').dataset.sec === 'pinned', mark: fo, cls: before ? 'drop-before' : 'drop-after' };
+        }
+        return { type: 'folder', beforeFolderId: null, pinned: sec ? pinned : false, mark: sec || el.querySelector('.vtoday'), cls: 'drop-end' };
+      }
+      const head = hit.closest('.fhead'), empty = hit.closest('[data-fempty]');
+      if (head) return { type: 'tab', folderId: head.dataset.fhead, beforeId: null, mark: head, cls: 'drop-into' };
+      if (empty) return { type: 'tab', folderId: empty.dataset.fempty, beforeId: null, mark: empty, cls: 'drop-into' };
+      const t = hit.closest('.tab');
+      if (t && +t.dataset.id !== vDrag.id) {
+        const r = t.getBoundingClientRect(), tile = t.classList.contains('pinned');
+        const before = tile ? x < r.left + r.width / 2 : y < r.top + r.height / 2;
+        const fo = t.closest('.vfolder');
+        const group = [...t.parentElement.querySelectorAll(':scope > .tab')].filter(n => +n.dataset.id !== vDrag.id);
+        const nxt = before ? t : group[group.indexOf(t) + 1];
+        return { type: 'tab', folderId: fo ? fo.dataset.folder : null, pinned: fo ? undefined : tile || pinned, beforeId: nxt ? +nxt.dataset.id : null,
+          mark: t, cls: before ? 'drop-before' : 'drop-after', tile };
+      }
+      if (sec) return { type: 'tab', folderId: null, pinned, beforeId: null, mark: sec, cls: 'drop-end' };
+      return { type: 'tab', folderId: null, pinned: false, beforeId: null, mark: el.querySelector('.vtoday'), cls: 'drop-end' };
+    }
     document.addEventListener('mousemove', (e) => {
       if (!vDrag) return;
       if (!vDrag.active) {
         if (Math.abs(e.clientY - vDrag.y0) < 5 && Math.abs(e.clientX - vDrag.x0) < 5) return;
         vDrag.active = true; document.body.classList.add('tab-dragging'); closeOverlays();
       }
-      const tab = el.querySelector(`.tab[data-id="${vDrag.id}"]`); if (!tab) return;
-      tab.classList.add('dragging');
-      tab.style.transform = `translateY(${e.clientY - vDrag.y0}px)`;
-      // drop position among the other tabs (the dragged one is ignored)
-      const others = [...el.querySelectorAll('.tab')];
-      let to = others.length;
-      for (let i = 0; i < others.length; i++) {
-        if (others[i] === tab) continue;
-        const r = others[i].getBoundingClientRect();
-        const pinned = others[i].classList.contains('pinned');
-        const before = pinned ? (e.clientY < r.bottom && e.clientX < r.left + r.width / 2) || e.clientY < r.top : e.clientY < r.top + r.height / 2;
-        if (before) { to = i; break; }
-      }
-      vDrag.to = to;
-      others.forEach((t, j) => t.classList.toggle('drop-before', j === to && t !== tab));
-      el.classList.toggle('drop-end', to === others.length);
-      // auto-scroll near the top/bottom of the list
+      const node = dragEl(); if (!node) return;
+      node.classList.add('dragging');
+      node.style.transform = `translate(${e.clientX - vDrag.x0}px, ${e.clientY - vDrag.y0}px)`;
+      clearMarks();
+      // near the top of the list (or over the block name), show the "drop here to pin" area
+      const top = el.getBoundingClientRect().top;
+      document.body.classList.toggle('near-top', vDrag.kind === 'tab' && !el.querySelector('.vpinned:not(.empty)') && e.clientY < top + 6);
+      vDrag.target = findTarget(e.clientX, e.clientY);
+      if (vDrag.target && vDrag.target.mark) vDrag.target.mark.classList.add(vDrag.target.tile && vDrag.target.cls !== 'drop-into' ? vDrag.target.cls + '-x' : vDrag.target.cls);
       const box = el.getBoundingClientRect();
       if (e.clientY < box.top + 24) el.scrollTop -= 8; else if (e.clientY > box.bottom - 24) el.scrollTop += 8;
     });
     const endDrag = () => {
       if (!vDrag) return;
       const d = vDrag; vDrag = null;
-      document.body.classList.remove('tab-dragging'); el.classList.remove('drop-end');
-      el.querySelectorAll('.tab').forEach(t => { t.classList.remove('dragging', 'drop-before'); t.style.transform = ''; });
-      if (d.active && d.to != null) {
-        // drop before the tab now at that spot (or at the end); main works out the exact position
-        const vis = [...el.querySelectorAll('.tab')].map(t => +t.dataset.id);
-        const beforeId = vis[d.to] === d.id ? vis[d.to + 1] : vis[d.to];
-        api.send('moveTab', { id: d.id, beforeId: beforeId == null ? null : beforeId });
-      }
+      document.body.classList.remove('tab-dragging', 'near-top'); clearMarks();
+      document.querySelectorAll('.drop-before-x, .drop-after-x').forEach(x => x.classList.remove('drop-before-x', 'drop-after-x'));
+      el.querySelectorAll('.dragging').forEach(t => { t.classList.remove('dragging'); t.style.transform = ''; });
+      const g = d.active && d.target;
+      if (g && g.type === 'space') api.send('tabToSpace', { id: d.id, spaceId: g.spaceId });
+      else if (g && g.type === 'tab' && d.kind === 'tab') api.send('placeTab', { id: d.id, folderId: g.folderId, pinned: g.pinned, beforeId: g.beforeId });
+      else if (g && g.type === 'folder' && d.kind === 'folder') api.send('moveFolder', { id: d.id, beforeFolderId: g.beforeFolderId, pinned: g.pinned });
+      else if (!d.active && d.kind === 'folder') api.send('toggleFolder', d.id);   // a plain click opens/closes the folder
       if (renderHeld) { renderHeld = false; renderTabs(); }
     };
     document.addEventListener('mouseup', endDrag);
     window.addEventListener('blur', endDrag);
-    el.addEventListener('click', (e) => { if (document.body.classList.contains('tab-dragging')) e.stopPropagation(); }, true);
+    el.addEventListener('click', (e) => {
+      if (document.body.classList.contains('tab-dragging')) { e.stopPropagation(); return; }
+      const m = e.target.closest('[data-fmenu]'); if (m) { e.stopPropagation(); api.send('folderMenu', m.dataset.fmenu); }
+    }, true);
+    el.addEventListener('contextmenu', (e) => { const h = e.target.closest('.fhead'); if (h) { e.preventDefault(); e.stopPropagation(); api.send('folderMenu', h.dataset.fhead); } }, true);
+    el.addEventListener('dblclick', (e) => { const n = e.target.closest('.fname'); if (n) { e.preventDefault(); renameFolderInline(n.closest('.fhead').dataset.fhead); } });
     return;
   }
   el.addEventListener('dragstart', (e) => {

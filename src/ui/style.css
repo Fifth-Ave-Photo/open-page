@@ -475,3 +475,51 @@ body.sb-collapsed .sb-spaces { flex-direction: column; align-items: center; padd
 #vtabs .pinned-row .tab .ph { width: 16px; height: 16px; border-radius: 4px; background: var(--muted); opacity: .5; display: block; }
 body.sb-collapsed #vtabs .pinned-row { display: flex; }
 .tab.pinned .ph { width: 16px; height: 16px; border-radius: 4px; background: var(--muted); opacity: .5; display: block; }
+
+/* ---- 1.9.3: folders, pinned section, drag anywhere ---- */
+#vtabs .vsec { display: flex; flex-direction: column; gap: 2px; min-height: 8px; }
+#vtabs .vpinned { padding-bottom: 8px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+#vtabs .vpinned.empty { display: none; }
+#vtabs .vhint { display: grid; place-items: center; height: 40px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 12px; }
+#vtabs .vtoday { flex: 1; min-height: 60px; }
+#vtabs .vfolder { display: flex; flex-direction: column; border-radius: 10px; }
+#vtabs .fhead { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 6px 0 8px; border-radius: 8px; cursor: default; color: var(--text); font-size: 13px; user-select: none; }
+#vtabs .fhead:hover { background: var(--tab-hover); }
+#vtabs .fhead svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+#vtabs .fhead .fchev { width: 12px; height: 12px; opacity: .6; transition: transform .15s; }
+#vtabs .vfolder.open .fchev { transform: rotate(90deg); }
+#vtabs .fhead .ficon { color: var(--space, var(--accent)); }
+body:not(.has-spaces) #vtabs .fhead .ficon { color: var(--accent); }
+#vtabs .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; outline: 0; border-radius: 4px; }
+#vtabs .fname[contenteditable="true"] { background: var(--field); box-shadow: 0 0 0 2px var(--accent); padding: 0 4px; user-select: text; cursor: text; text-overflow: clip; }
+#vtabs .fcount { color: var(--muted); font-size: 11px; }
+#vtabs .fmore, .sb-space .sb-more { width: 24px; height: 24px; border-radius: 6px; color: var(--muted); opacity: 0; font-size: 15px; line-height: 1; flex: none; }
+#vtabs .fhead:hover .fmore, .sb-space:hover .sb-more { opacity: 1; }
+#vtabs .fmore:hover, .sb-space .sb-more:hover { background: var(--tab-hover); color: var(--text); }
+#vtabs .fkids { display: flex; flex-direction: column; gap: 2px; padding-left: 14px; margin-left: 13px; border-left: 1px solid var(--line); }
+#vtabs .fempty { color: var(--muted); font-size: 12px; padding: 6px 10px; border: 1.5px dashed transparent; border-radius: 8px; }
+#vtabs .vfolder.dragging { position: relative; z-index: 3; opacity: .92; background: var(--tab); box-shadow: 0 6px 18px rgba(0,0,0,.3); pointer-events: none; }
+/* drop indicators */
+#vtabs .tab.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+#vtabs .tab.drop-before-x { box-shadow: inset 2px 0 0 var(--accent); }
+#vtabs .tab.drop-after-x { box-shadow: inset -2px 0 0 var(--accent); }
+#vtabs .fhead.drop-into, #vtabs .fempty.drop-into { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+#vtabs .vfolder.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+#vtabs .vfolder.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+#vtabs .vsec.drop-end { box-shadow: inset 0 -2px 0 var(--accent); }
+#vtabs .vpinned.drop-end .vhint { border-color: var(--accent); color: var(--text); }
+.sp-dot.drop-into { transform: scale(1.18); box-shadow: 0 0 0 3px var(--accent); }
+.sb-space { position: relative; }
+.sb-space .sb-more { margin-left: auto; }
+.sb-space span + .sb-more { margin-left: 4px; }
+/* icons-only sidebar: folders collapse to an icon */
+body.sb-collapsed #vtabs .fhead { justify-content: center; padding: 0; }
+body.sb-collapsed #vtabs .fhead .fname, body.sb-collapsed #vtabs .fhead .fcount, body.sb-collapsed #vtabs .fhead .fmore, body.sb-collapsed #vtabs .fchev { display: none; }
+body.sb-collapsed #vtabs .fkids { padding-left: 0; margin-left: 0; border-left: 0; }
+body.sb-collapsed #sbFolder, body.sb-collapsed .sb-space .sb-more { display: none; }
+/* the "drop here to pin" area floats over the top of the list while dragging, so nothing jumps */
+#vtabs { position: relative; }
+body.tab-dragging.near-top #vtabs .vpinned.empty { display: flex; position: sticky; top: 0; z-index: 4; margin: 0 0 -48px; padding: 0; border: 0; height: 48px; }
+body.tab-dragging.near-top #vtabs .vpinned.empty .vhint { flex: 1; background: color-mix(in srgb, var(--bar) 88%, transparent); backdrop-filter: blur(6px); }
+body.tab-dragging.drag-folder #vtabs .vpinned.empty .vhint { opacity: .8; }
+body.tab-dragging #sbSpace.drop-into { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 8px; }
