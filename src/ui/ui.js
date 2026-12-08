@@ -114,6 +114,10 @@ api.on('focus', (what) => {
   if (what === 'settings') openPanel('settings');
   if (what === 'blur-address') { sugCount = 0; sugSel = -1; address.blur(); }
   if (what.startsWith && what.startsWith('panel:')) openPanel(what.slice(6));
+  if (what.startsWith && what.startsWith('scroll:')) {
+    const go = (n) => { const el = document.getElementById(what.slice(7)); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (n) setTimeout(() => go(n - 1), 150); };
+    go(10);
+  }
 });
 
 /* ---------------- tab strip & vertical tab bar ---------------- */
@@ -440,7 +444,7 @@ function renderSettings() {
           `<option value="${v}" ${Number(s.memorySaver) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
       ${set('Preload pages', 'Connects to sites you’re about to visit while you type, so they open faster.', toggle('preload', s.preload))}
       ${set('Page cache', `Saved copies of images and scripts make return visits faster. Using ${fmtSize(settingsMeta.cacheBytes) || '0 KB'} of up to 512 MB.`,
-        '<button class="ghost" id="clearCacheBtn">Clear cache</button>')}
+        '<button class="ghost" data-goto="secClear">Manage…</button>')}
     </div>
 
     <h3>Security</h3>
@@ -461,17 +465,6 @@ function renderSettings() {
       ${set('Send "Do Not Track" and Global Privacy Control', 'Asks websites not to sell or share your data.', toggle('gpc', s.gpc))}
       ${set('HTTPS-Only mode', 'Always try the secure version of a site first. Falls back automatically if a site has no HTTPS.', toggle('httpsOnly', s.httpsOnly))}
       ${set('Check spelling', 'Underline misspelled words in text boxes. Right-click for suggestions.', toggle('spellcheck', s.spellcheck))}
-      <div class="set col"><div class="lbl"><b>Clear browsing data</b><span>Private windows never save any of this.</span></div>
-        <div style="display:flex;align-items:center;gap:16px;justify-content:space-between">
-          <div class="chk">
-            <label><input type="checkbox" data-clear="history" checked> History</label>
-            <label><input type="checkbox" data-clear="cookies" checked> Cookies &amp; site data</label>
-            <label><input type="checkbox" data-clear="cache" checked> Cached files</label>
-            <label><input type="checkbox" data-clear="downloads"> Download list</label>
-          </div>
-          <button class="btn" id="clearBtn">Clear now</button>
-        </div>
-      </div>
     </div>
 
     <h3>Site permissions</h3>
@@ -491,6 +484,29 @@ function renderSettings() {
       ${set('Default page zoom', '',
         `<select class="sel" data-select="defaultZoom">${[75, 90, 100, 110, 125, 150, 175, 200].map(z =>
           `<option value="${z}" ${Number(s.defaultZoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}</select>`)}
+    </div>
+
+    <h3 id="secClear">Clear data &amp; reset</h3>
+    <div class="card">
+      ${set('Cached images and files', `Open Page is using ${fmtBytes(settingsMeta.cacheBytes || 0)} of up to 512 MB to load pages faster.`,
+        '<button class="ghost" id="clearCacheBtn">Clear cache</button>')}
+      <div class="set col"><div class="lbl"><b>Clear browsing data</b><span>Choose what to delete. Private windows never save any of this.</span></div>
+        <div style="display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap">
+          <div class="chk">
+            <label><input type="checkbox" data-clear="history" checked> Browsing history</label>
+            <label><input type="checkbox" data-clear="cookies" checked> Cookies &amp; site data <small>(signs you out of most sites)</small></label>
+            <label><input type="checkbox" data-clear="cache" checked> Cached images &amp; files</label>
+            <label><input type="checkbox" data-clear="downloads"> Download list</label>
+            <label><input type="checkbox" data-clear="permissions"> Site permissions</label>
+          </div>
+          <button class="btn" id="clearBtn">Clear data</button>
+        </div>
+      </div>
+      <div class="set col" id="resetRow"><div class="lbl"><b>Reset Open Page</b><span>Puts every setting back to how it was when you installed Open Page, removes saved site permissions, and deletes cookies, site data and the cache. Your bookmarks, history and extensions are kept unless you choose otherwise. Open Page restarts afterwards.</span></div>
+        <div id="resetAsk" style="display:flex;align-items:center;gap:12px;justify-content:flex-end">
+          <button class="ghost danger" id="resetBtn">Reset settings…</button>
+        </div>
+      </div>
     </div>
 
     <h3>About</h3>
@@ -561,8 +577,26 @@ panelBody.addEventListener('click', async (e) => {
     const what = {};
     panelBody.querySelectorAll('[data-clear]').forEach(c => { what[c.dataset.clear] = c.checked; });
     if (!Object.values(what).some(Boolean)) return;
-    await api.clearData(what);
+    const b = e.target.closest('#clearBtn'); b.disabled = true; b.textContent = 'Clearing…';
+    const r = await api.clearData(what);
+    if (r && typeof r.cacheBytes === 'number') settingsMeta.cacheBytes = r.cacheBytes;
+    if (what.permissions) settingsMeta = await api.getSettings();
+    renderSettings();
     toast('Browsing data cleared');
+    return;
+  }
+  if (e.target.closest('[data-goto]')) { document.getElementById(e.target.closest('[data-goto]').dataset.goto)?.scrollIntoView({ behavior: 'smooth' }); return; }
+  if (e.target.closest('#resetBtn')) {
+    $('#resetAsk').innerHTML = `<label class="chk" style="margin-right:auto"><input type="checkbox" id="resetFull"> Also delete history and bookmarks</label>
+      <button class="ghost" id="resetCancel">Cancel</button><button class="btn danger" id="resetGo">Reset and restart</button>`;
+    return;
+  }
+  if (e.target.closest('#resetCancel')) { renderSettings(); return; }
+  if (e.target.closest('#resetGo')) {
+    const full = $('#resetFull') && $('#resetFull').checked;
+    e.target.closest('#resetGo').disabled = true; e.target.closest('#resetGo').textContent = 'Resetting…';
+    await api.resetBrowser(full);
+    return;
   }
 });
 panelBody.addEventListener('change', async (e) => {
@@ -645,3 +679,10 @@ api.on('pageTab', (kind) => {
     closeOverlays();
   }
 });
+
+function fmtBytes(n) {
+  if (!n) return '0 MB';
+  const u = ['B', 'KB', 'MB', 'GB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
+}

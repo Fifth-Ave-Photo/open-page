@@ -432,6 +432,7 @@ contextBridge.exposeInMainWorld("openPage", {
   setSetting: (key, value) => ipcRenderer.invoke("setSetting", key, value),
   chooseDownloadDir: () => ipcRenderer.invoke("chooseDownloadDir"),
   clearData: (what) => ipcRenderer.invoke("clearData", what),
+  resetBrowser: (full) => ipcRenderer.invoke("resetBrowser", full),
   suggest: (q, rect) => ipcRenderer.invoke("suggest", q, rect),
   removePermission: (origin, key) => ipcRenderer.invoke("removePermission", origin, key),
   makeDefaultBrowser: () => ipcRenderer.invoke("makeDefaultBrowser"),

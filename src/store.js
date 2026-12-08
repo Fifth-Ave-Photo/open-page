@@ -102,6 +102,15 @@ module.exports = {
     if (e) { e.title = title; save(); }
   },
   clearHistory() { load(); data.history = []; save(); },
+  clearPermissions() { load(); data.permissions = {}; save(); },
+  // Reset: settings back to defaults; full also empties history, session and bookmarks (back to the starter set).
+  reset(full) {
+    load();
+    data.settings = structuredClone(DEFAULTS.settings);
+    data.permissions = {};
+    if (full) { data.history = []; data.session = []; data.bookmarks = structuredClone(DEFAULTS.bookmarks); }
+    save(); this.flush();
+  },
   getPermission(origin, key) { load(); return (data.permissions[origin] || {})[key]; },
   setPermission(origin, key, value) {
     load();

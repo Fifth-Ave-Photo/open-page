@@ -14,7 +14,8 @@ const I = {
   zoom: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 11h5"/>',
   dev: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>'
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${I[k] || ''}</svg>`;
 const nav = document.getElementById('nav');
@@ -31,7 +32,7 @@ function render(d) {
        '<div class="sep"></div>' +
        row('openPage', 'hist', 'History', mod + 'Y', 'history') + row('openPage', 'book', 'Bookmarks', '', 'bookmarks') +
        row('openPage', 'dl', 'Downloads', '', 'downloads') + row('openPage', 'ext', 'Extensions', '', 'extensions') +
-       row('webStore', 'store', 'Chrome Web Store') +
+       row('webStore', 'store', 'Chrome Web Store') + row('clearData', 'trash', 'Clear browsing data…', mod + sh + (d.mac ? '⌫' : 'Del')) +
        '<div class="sep"></div>' +
        row('find', 'find', 'Find in page', mod + 'F') + row('print', 'print', 'Print…', mod + 'P') + row('savePage', 'save', 'Save page as…', mod + 'S') +
        `<div class="zoom">${svg('zoom')}<span>Zoom</span><div class="zb"><button data-z="zoomOut" aria-label="Zoom out">−</button><span id="zl">${d.zoom}%</span><button data-z="zoomIn" aria-label="Zoom in">+</button></div></div>` +

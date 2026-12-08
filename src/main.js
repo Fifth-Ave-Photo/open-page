@@ -803,6 +803,7 @@ function run(state, action, arg) {
     case 'findNext': if (wc && arg) wc.findInPage(arg, { findNext: true }); return;
     case 'focusAddress': return state.win.webContents.send('focus', 'address');
     case 'settings': return openPageTab(state, 'settings');
+    case 'clearData': openPageTab(state, 'settings'); return setTimeout(() => state.win.webContents.send('focus', 'scroll:secClear'), 350);
     case 'history': return openPageTab(state, 'history');
     case 'openPage': return openPageTab(state, arg);
     case 'downloadsPanel': return state.win.webContents.send('focus', 'panel:downloads');
@@ -845,7 +846,7 @@ function handleShortcut(state, e, input) {
   else if (mod && input.shift && k === 't') action = 'reopenClosed';
   else if (mod && input.shift && k === 'b') action = 'toggleBookmarksBar';
   else if (mod && input.shift && k === 'e' && verticalTabs()) action = 'toggleSidebar';
-  else if (mod && input.shift && (k === 'delete' || k === 'backspace')) action = 'settings';
+  else if (mod && input.shift && (k === 'delete' || k === 'backspace')) action = 'clearData';
   else if (mod && input.shift && k === 'r') action = 'hardReload';
   else if (mod && input.shift && k === 'j' && !IS_MAC) action = 'downloadsPanel';
   else if (IS_MAC && input.meta && input.alt && k === 'l') action = 'downloadsPanel';
@@ -1045,6 +1046,23 @@ ipcMain.handle('clearData', async (e, what = {}) => {
   if (what.cookies) await ses.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'websql', 'filesystem', 'shadercache'] });
   if (what.cache) await ses.clearCache();
   if (what.downloads) { downloads.length = 0; broadcast('downloads', downloads); }
+  if (what.permissions) store.clearPermissions();
+  if (what.cache) { await ses.clearCodeCaches({}).catch(() => {}); await ses.clearHostResolverCache().catch(() => {}); }
+  return { cacheBytes: await ses.getCacheSize().catch(() => 0) };
+});
+
+// Reset Open Page: default settings, no saved permissions, no cookies/cache/site data, then restart.
+// full=true also deletes history and bookmarks. Extensions stay installed.
+ipcMain.handle('resetBrowser', async (e, full) => {
+  const ses = session.defaultSession;
+  await ses.clearStorageData().catch(() => {});
+  await ses.clearCache().catch(() => {});
+  await ses.clearCodeCaches({}).catch(() => {});
+  await ses.clearHostResolverCache().catch(() => {});
+  await ses.clearAuthCache().catch(() => {});
+  closedTabs.length = 0; downloads.length = 0;
+  store.reset(!!full);
+  setTimeout(() => { app.relaunch(); app.exit(0); }, 300);
   return true;
 });
 
