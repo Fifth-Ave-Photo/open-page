@@ -454,7 +454,8 @@ function renderSettings() {
     <h3 id="secUpdates">Updates</h3>
     <div class="card ab-card set-upd">
       ${updateStatusHTML(settingsMeta.update || {})}
-      <div class="ab-sub" style="margin:10px 0 0 42px">Open Page ${esc(info.version || '')} · updates download in the background, then you click Relaunch. <a href="#" data-open-about>About Open Page</a></div>
+      <div class="ab-sub" style="margin:10px 0 0 42px">Version ${esc(info.version || '')} · <a href="#" data-open-about>About Open Page</a></div>
+      <div class="set" style="padding:12px 0 0 42px;border:0"><div class="lbl"><b>Download updates automatically</b><span>Off: Open Page tells you when an update is available and waits for you to click Update. On: it downloads in the background, and you still choose when to relaunch.</span></div>${toggle('autoUpdate', s.autoUpdate)}</div>
     </div>
 
     <h3>Appearance</h3>
@@ -706,8 +707,8 @@ function showUpdate(u) {
   $('#updDot').hidden = !(ready || avail);
   const pill = $('#updPill');
   pill.hidden = !(ready || avail);
-  if (ready) { pill.textContent = 'Update'; pill.title = `Open Page ${u.version} is ready — restart to finish updating (your tabs reopen)`; }
-  if (avail) { pill.textContent = 'Update'; pill.title = `Open Page ${u.version} is available — click to download`; }
+  if (ready) { pill.textContent = 'Relaunch to update'; pill.title = `Open Page ${u.version} is downloaded — relaunch to finish (your tabs reopen)`; }
+  if (avail) { pill.textContent = 'Update available'; pill.title = `Open Page ${u.version} is available — click to see it and update`; }
   const mi = $('#menuUpdate');
   mi.hidden = !(ready || avail);
   if (ready) mi.textContent = `Restart to update to ${u.version}`;
@@ -763,9 +764,10 @@ function updateStatusHTML(u) {
       sub = `<div class="ab-bar"><i style="width:${Math.max(2, u.percent || 0)}%"></i></div><span>${u.percent >= 100 ? 'Verifying…' : (u.percent || 0) + '%'}</span>`; break;
     case 'ready': icon = '<span class="ab-ok">✓</span>'; line = 'Nearly up to date! Relaunch Open Page to finish updating.';
       sub = `Version ${esc(u.version || '')} is downloaded. Your tabs reopen after the relaunch.`; btn = '<button class="btn" id="abRelaunch">Relaunch</button>'; break;
-    case 'available': icon = '<span class="ab-up">↑</span>'; line = `Version ${esc(u.version || '')} is available`;
-      sub = esc((u.message || '').replace(/^Version [\d.]+ is available\.\s*/, '')) || 'Download the new version from openpagebrowser.com.';
-      btn = '<button class="btn" id="abDownload">Download update</button>'; break;
+    case 'available': icon = '<span class="ab-up">↑</span>'; line = `Update available: Open Page ${esc(u.version || '')}`;
+      sub = u.canInstall ? `You're on ${esc(u.current || '')}. Click Update to download it, then relaunch when you're ready.`
+        : (esc((u.message || '').replace(/^Version [\d.]+ is available\.\s*/, '')) || 'Download the new version from openpagebrowser.com.');
+      btn = `<button class="btn" id="abDownload">${u.canInstall ? 'Update' : 'Download update'}</button>`; break;
     case 'error': icon = '<span class="ab-err">!</span>'; line = 'Could not check for updates';
       sub = esc((u.message || '').replace(/^Could not check for updates\s*/, '')); btn = '<button class="btn" id="abCheck">Try again</button>'; break;
     case 'dev': case 'not-configured': icon = '<span class="ab-err">i</span>'; break;
@@ -789,7 +791,10 @@ panelBody.addEventListener('click', async (e) => {
   if (e.target.closest('[data-open-about]')) { api.send('openPage', 'about'); return; }
   if (panelKind !== 'about' && panelKind !== 'settings') return;
   if (e.target.closest('#abCheck')) { aboutChecked = Date.now(); settingsMeta.update = { ...settingsMeta.update, status: 'checking' }; panelKind === 'about' ? renderAbout() : renderSettings(); api.checkUpdates(); }
-  if (e.target.closest('#abRelaunch') || e.target.closest('#abDownload')) api.installUpdate();
+  if (e.target.closest('#abRelaunch') || e.target.closest('#abDownload')) {
+    if (e.target.closest('#abDownload') && settingsMeta.update && settingsMeta.update.canInstall) { settingsMeta.update = { ...settingsMeta.update, status: 'downloading', percent: 0 }; panelKind === 'about' ? renderAbout() : renderSettings(); }
+    api.installUpdate();
+  }
   const ext = e.target.closest('[data-ext]'); if (ext) { e.preventDefault(); api.send('newTab', ext.dataset.ext); }
 });
 

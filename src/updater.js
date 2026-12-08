@@ -23,6 +23,8 @@ if (!IS_MAC) { try { ({ autoUpdater } = require('electron-updater')); } catch {}
 const state = { status: 'idle', version: null, percent: 0, message: '', canInstall: true, lastCheck: null };
 let notify = () => {};
 let macReady = null;           // { appPath } of the downloaded, verified new app
+let macPending = null;         // { version, file } found by a check, waiting for you to click Update
+const autoOn = () => { try { return !!require('./store').get().settings.autoUpdate; } catch { return false; } };
 let checking = null;
 
 function set(patch) {
@@ -39,12 +41,14 @@ function init(onChange) {
   if (!IS_MAC) {
     if (!autoUpdater) return set({ status: 'error', message: 'Updater module missing.' });
     autoUpdater.setFeedURL({ provider: 'generic', url: FEED });
-    autoUpdater.autoDownload = true;
+    autoUpdater.autoDownload = autoOn();
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.logger = null;
     autoUpdater.on('checking-for-update', () => set({ status: 'checking', message: 'Checking for updates…' }));
     autoUpdater.on('update-not-available', () => set({ status: 'current', version: null, message: 'Open Page is up to date.', lastCheck: Date.now() }));
-    autoUpdater.on('update-available', (i) => set({ status: 'downloading', percent: 0, version: i.version, message: `Downloading version ${i.version}…` }));
+    autoUpdater.on('update-available', (i) => autoUpdater.autoDownload
+      ? set({ status: 'downloading', percent: 0, version: i.version, message: `Downloading version ${i.version}…` })
+      : set({ status: 'available', version: i.version, canInstall: true, lastCheck: Date.now(), message: `Version ${i.version} is available.` }));
     autoUpdater.on('download-progress', (p) => set({ status: 'downloading', percent: Math.round(p.percent || 0), message: `Downloading update… ${Math.round(p.percent || 0)}%` }));
     autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', version: i.version, message: `Version ${i.version} is ready. Relaunch to finish updating.`, lastCheck: Date.now() }));
     autoUpdater.on('error', (e) => {
@@ -61,6 +65,7 @@ function init(onChange) {
 function check() {
   if (!HAS_FEED || !app.isPackaged) return Promise.resolve(get());
   if (state.status === 'ready' || state.status === 'downloading') return Promise.resolve(get());
+  if (autoUpdater) autoUpdater.autoDownload = autoOn();
   if (IS_MAC) return (checking = checking || macCheck().finally(() => { checking = null; }));
   if (!autoUpdater) return Promise.resolve(get());
   return autoUpdater.checkForUpdates().then(get, get);
@@ -109,7 +114,9 @@ async function macCheck() {
       return set({ status: 'available', version: feed.version, canInstall: false, lastCheck: Date.now(),
         message: `Version ${feed.version} is available.` + (file ? ' Move Open Page to your Applications folder to update automatically.' : '') }), get();
     }
-    await macDownload(feed.version, file);
+    macPending = { version: feed.version, file };
+    if (autoOn()) await macDownload(feed.version, file);
+    else set({ status: 'available', version: feed.version, canInstall: true, lastCheck: Date.now(), message: `Version ${feed.version} is available.` });
   } catch (e) {
     set({ status: 'error', message: 'Could not check for updates (' + String((e && e.message) || e).split('\n')[0] + ')' });
   }
@@ -178,7 +185,15 @@ function install() {
     if (IS_MAC) return macReady ? macInstall() : undefined;
     return autoUpdater && autoUpdater.quitAndInstall();
   }
-  if (state.status === 'available') return shell.openExternal(DOWNLOAD_PAGE);
+  if (state.status === 'available') {
+    if (!state.canInstall) return shell.openExternal(DOWNLOAD_PAGE);
+    if (IS_MAC && macPending) {                         // you clicked Update: download, verify, then offer Relaunch
+      const { version, file } = macPending;
+      return macDownload(version, file).catch((e) => set({ status: 'error', message: 'Could not download the update (' + String((e && e.message) || e).split('\n')[0] + ')' }));
+    }
+    if (!IS_MAC && autoUpdater) { set({ status: 'downloading', percent: 0, message: `Downloading version ${state.version}…` }); return autoUpdater.downloadUpdate().catch(() => {}); }
+    return shell.openExternal(DOWNLOAD_PAGE);
+  }
   return check();
 }
 

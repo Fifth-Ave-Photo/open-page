@@ -981,7 +981,7 @@ const ALLOWED = {
   verticalTabsWidth: [200, 240, 300],
   secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9']
 };
-const BOOLEANS = ['adblock', 'showBookmarks', 'blockThirdPartyCookies', 'gpc', 'askDownload', 'httpsOnly', 'spellcheck',
+const BOOLEANS = ['autoUpdate', 'adblock', 'showBookmarks', 'blockThirdPartyCookies', 'gpc', 'askDownload', 'httpsOnly', 'spellcheck',
   'safeBrowsing', 'downloadProtection', 'preload', 'verticalTabsCollapsed', 'hideGoogleSidebar'];
 
 function permissionList() {
@@ -1371,7 +1371,22 @@ else {
     createWindow({ url: opened || homeUrl(), urls: restore });
     ready = true;
     pendingUrls.splice(0).forEach(openExternalUrl);
-    updater.init((st) => { broadcast('update', st); buildMenu(); });
+    let notified = '';
+    updater.init((st) => {
+      broadcast('update', st); buildMenu();
+      // A system notification the first time a new version is seen (nothing is downloaded until you choose to)
+      if (st.status === 'available' && st.version && notified !== st.version) {
+        notified = st.version;
+        try {
+          const { Notification } = require('electron');
+          if (Notification.isSupported()) {
+            const n = new Notification({ title: 'Open Page update available', body: `Version ${st.version} is ready to install. Click to see what's new and update.`, silent: false });
+            n.on('click', () => runFocused('openPage', 'about'));
+            n.show();
+          }
+        } catch {}
+      }
+    });
     app.on('activate', () => { if (!windows.size) createWindow(); });
   });
   app.on('window-all-closed', () => { if (!IS_MAC) app.quit(); });

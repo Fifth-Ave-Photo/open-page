@@ -43,6 +43,7 @@ const DEFAULTS = {
     safeBrowsing: true,
     downloadProtection: true,
     preload: true,
+    autoUpdate: false,         // false = tell me about updates and let me choose; true = download in the background
     memorySaver: 30,           // minutes before an unused background tab sleeps (0 = never)
     secureDns: 'automatic'     // off | automatic | cloudflare | google | quad9
   }
