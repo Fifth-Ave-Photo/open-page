@@ -356,3 +356,25 @@ body.panel-full #panelBody { padding: 12px max(28px, calc((100% - 760px) / 2)) 4
 .btn.danger, .ghost.danger { color: #ff6b6b; }
 .btn.danger { background: #e5484d; color: #fff; border-color: #e5484d; }
 .chk small { color: var(--muted); }
+
+/* ---- 1.7.6: About / update page ---- */
+.about { max-width: 640px; margin: 24px auto; }
+.ab-head { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }
+.ab-head img { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 10px 30px rgba(127,224,195,.2); }
+.ab-head h1 { margin: 0 0 4px; font-size: 26px; }
+.ab-head p { margin: 0; color: var(--muted); }
+.ab-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.ab-status { display: flex; align-items: center; gap: 14px; }
+.ab-text { flex: 1; min-width: 0; }
+.ab-text b { display: block; font-size: 15px; }
+.ab-sub { color: var(--muted); margin-top: 4px; display: flex; align-items: center; gap: 10px; }
+.ab-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.ab-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.ab-ok, .ab-up, .ab-err { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; flex: none; }
+.ab-ok { background: color-mix(in srgb, #3ecf8e 22%, transparent); color: #3ecf8e; }
+.ab-up { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.ab-err { background: color-mix(in srgb, #ff6b6b 20%, transparent); color: #ff6b6b; }
+.ab-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: abspin .8s linear infinite; flex: none; margin: 0 3px; }
+@keyframes abspin { to { transform: rotate(360deg); } }
+.ab-foot { color: var(--muted); font-size: 13px; margin-top: 16px; }
+.ab-foot a { color: var(--accent); }

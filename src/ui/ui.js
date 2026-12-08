@@ -285,11 +285,12 @@ async function openPanel(kind) {
   panelKind = kind;
   $('#menu').hidden = true;
   $('#panel').hidden = false;
-  $('#panelTitle').textContent = { history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', extensions: 'Extensions' }[kind];
+  $('#panelTitle').textContent = { history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', extensions: 'Extensions', about: 'About Open Page' }[kind];
   $('#panelClear').hidden = kind !== 'history';
-  $('#panelSearch').hidden = kind === 'downloads' || kind === 'settings' || kind === 'extensions';
+  $('#panelSearch').hidden = ['downloads', 'settings', 'extensions', 'about'].includes(kind);
   api.send('panel', true);
   if (kind === 'extensions') { extList = await api.getExtensions(); return renderExtensions(); }
+  if (kind === 'about') { settingsMeta = await api.getSettings(); renderAbout(); aboutAutoCheck(); return; }
   if (kind === 'settings') { settingsMeta = await api.getSettings(); applySettings(settingsMeta.settings); return; }
   panelData = await api.getData();
   renderPanel();
@@ -530,12 +531,14 @@ function ago(iso) {
 }
 function updateRow() {
   const u = settingsMeta.update || {};
-  const btn = u.status === 'ready' ? '<button class="btn" id="updInstall">Restart to update</button>'
-    : u.status === 'available' ? '<button class="btn" id="updInstall">Download</button>'
-    : u.feed ? '<button class="ghost" id="updCheck">Check now</button>' : '';
-  return set('Updates', esc(u.message || 'Automatic updates are not set up for this build.'), btn);
+  return set('Updates', esc(u.message || 'Automatic updates are not set up for this build.'), '<button class="ghost" data-open-about>Open update page</button>');
 }
-api.on('update', (u) => { if (settingsMeta) { settingsMeta.update = u; if (panelKind === 'settings') renderSettings(); } });
+api.on('update', (u) => {
+  if (!settingsMeta) return;
+  settingsMeta.update = u;
+  if (panelKind === 'settings') renderSettings();
+  if (panelKind === 'about') renderAbout();
+});
 
 function toast(msg) {
   const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: msg });
@@ -656,8 +659,8 @@ function showUpdate(u) {
   if (ready) mi.textContent = `Restart to update to ${u.version}`;
   if (avail) mi.textContent = `Download Open Page ${u.version}`;
 }
-$('#menuUpdate').addEventListener('click', () => { closeOverlays(); api.installUpdate(); });
-$('#updPill').addEventListener('click', () => api.installUpdate());
+$('#menuUpdate').addEventListener('click', () => { closeOverlays(); api.send('openPage', 'about'); });
+$('#updPill').addEventListener('click', () => api.send('openPage', 'about'));
 api.on('update', showUpdate);
 api.getUpdate().then(showUpdate);
 
@@ -686,3 +689,51 @@ function fmtBytes(n) {
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return (n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
 }
+
+/* ---------------- About Open Page: the update page (like chrome://settings/help) ---------------- */
+let aboutChecked = 0;
+function aboutAutoCheck() {
+  const u = (settingsMeta && settingsMeta.update) || {};
+  if (!u.feed || ['checking', 'downloading', 'ready'].includes(u.status)) return;
+  if (Date.now() - aboutChecked < 60000) return;
+  aboutChecked = Date.now();
+  api.checkUpdates();
+}
+function renderAbout() {
+  if (panelKind !== 'about' || !settingsMeta) return;
+  const u = settingsMeta.update || {}, info = settingsMeta.info || {};
+  const arch = info.arch === 'arm64' ? (info.platform === 'darwin' ? 'Apple silicon' : 'arm64') : '64-bit';
+  let icon = '', line = esc(u.message || ''), sub = '', btn = '';
+  switch (u.status) {
+    case 'checking': icon = '<span class="ab-spin"></span>'; line = 'Checking for updates…'; break;
+    case 'current': icon = '<span class="ab-ok">✓</span>'; line = 'Open Page is up to date';
+      sub = u.lastCheck ? 'Last checked ' + ago(new Date(u.lastCheck).toISOString()) : ''; btn = '<button class="ghost" id="abCheck">Check again</button>'; break;
+    case 'downloading': icon = '<span class="ab-spin"></span>'; line = `Updating to version ${esc(u.version || '')}…`;
+      sub = `<div class="ab-bar"><i style="width:${Math.max(2, u.percent || 0)}%"></i></div><span>${u.percent >= 100 ? 'Verifying…' : (u.percent || 0) + '%'}</span>`; break;
+    case 'ready': icon = '<span class="ab-ok">✓</span>'; line = 'Nearly up to date! Relaunch Open Page to finish updating.';
+      sub = `Version ${esc(u.version || '')} is downloaded. Your tabs reopen after the relaunch.`; btn = '<button class="btn" id="abRelaunch">Relaunch</button>'; break;
+    case 'available': icon = '<span class="ab-up">↑</span>'; line = `Version ${esc(u.version || '')} is available`;
+      sub = esc((u.message || '').replace(/^Version [\d.]+ is available\.\s*/, '')) || 'Download the new version from openpagebrowser.com.';
+      btn = '<button class="btn" id="abDownload">Download update</button>'; break;
+    case 'error': icon = '<span class="ab-err">!</span>'; line = 'Could not check for updates';
+      sub = esc((u.message || '').replace(/^Could not check for updates\s*/, '')); btn = '<button class="btn" id="abCheck">Try again</button>'; break;
+    case 'dev': case 'not-configured': icon = '<span class="ab-err">i</span>'; break;
+    default: icon = '<span class="ab-spin"></span>'; line = 'Checking for updates…';
+  }
+  panelBody.innerHTML = `<div class="about">
+    <div class="ab-head"><img src="openpage://pages/logo.png" alt=""><div><h1>Open Page</h1>
+      <p>Version ${esc(info.version || '')} (${arch}) · Chromium ${esc(info.chromium || '')}</p></div></div>
+    <div class="ab-card">
+      <div class="ab-status">${icon}<div class="ab-text"><b>${line}</b>${sub ? `<div class="ab-sub">${sub}</div>` : ''}</div>${btn}</div>
+    </div>
+    <p class="ab-foot">Open Page checks for updates automatically and installs them in the background.
+      <a href="#" data-ext="https://openpagebrowser.com/">openpagebrowser.com</a></p>
+  </div>`;
+}
+panelBody.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-open-about]')) { api.send('openPage', 'about'); return; }
+  if (panelKind !== 'about') return;
+  if (e.target.closest('#abCheck')) { aboutChecked = Date.now(); settingsMeta.update = { ...settingsMeta.update, status: 'checking' }; renderAbout(); api.checkUpdates(); }
+  if (e.target.closest('#abRelaunch') || e.target.closest('#abDownload')) api.installUpdate();
+  const ext = e.target.closest('[data-ext]'); if (ext) { e.preventDefault(); api.send('newTab', ext.dataset.ext); }
+});

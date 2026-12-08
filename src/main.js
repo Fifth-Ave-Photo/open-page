@@ -121,7 +121,7 @@ function newtabUrl() {
 const BLANK_BASE = 'openpage://pages/blank.html';
 const isNewtab = (u) => !!u && (u.startsWith(NEWTAB_BASE) || u.startsWith(BLANK_BASE)) && !pageKindOf(u);
 // Full-page browser screens (Settings, History…) are tabs: an empty page underneath, drawn by the UI on top.
-const PAGE_KINDS = { settings: 'Settings', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', extensions: 'Extensions' };
+const PAGE_KINDS = { settings: 'Settings', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', extensions: 'Extensions', about: 'About Open Page' };
 function pageKindOf(u) {
   if (!u || !u.startsWith(BLANK_BASE)) return null;
   try { const k = new URL(u).searchParams.get('page'); return PAGE_KINDS[k] ? k : null; } catch { return null; }
@@ -986,6 +986,8 @@ ipcMain.handle('getSettings', async () => ({
     version: app.getVersion(),
     chromium: process.versions.chrome,
     electron: process.versions.electron,
+    arch: process.arch,
+    platform: process.platform,
     widevine,
     defaultDownloadDir: app.getPath('downloads'),
     userData: app.getPath('userData')
@@ -1027,7 +1029,7 @@ ipcMain.handle('makeDefaultBrowser', async () => {
 });
 
 ipcMain.handle('refreshFilters', async () => shield.refresh());
-ipcMain.handle('checkUpdates', () => { updater.check(); return updater.get(); });
+ipcMain.handle('checkUpdates', async () => { await updater.check(); return updater.get(); });
 ipcMain.handle('installUpdate', () => { updater.install(); return true; });
 ipcMain.handle('getUpdate', () => updater.get());
 
@@ -1195,8 +1197,8 @@ app.on('open-file', (e, f) => { e.preventDefault(); openExternalUrl(pathToFileUR
 function updateMenuItem() {
   const u = updater.get();
   if (u.status === 'ready') return { label: `Restart to Update to ${u.version}`, click: () => updater.install() };
-  if (u.status === 'available') return { label: `Download Open Page ${u.version}…`, click: () => updater.install() };
-  return { label: 'Check for Updates…', enabled: !!u.feed, click: () => updater.check() };
+  if (u.status === 'available') return { label: `Get Open Page ${u.version}…`, click: () => runFocused('openPage', 'about') };
+  return { label: 'Check for Updates…', enabled: !!u.feed, click: () => { runFocused('openPage', 'about'); updater.check(); } };
 }
 
 function runFocused(action, arg) {
@@ -1214,7 +1216,7 @@ function buildMenu() {
   // Shortcuts are handled in handleShortcut so they also work while a web page has focus.
   const template = [
     ...(IS_MAC ? [{ label: app.name, submenu: [
-      { role: 'about' },
+      { label: 'About Open Page', click: () => runFocused('openPage', 'about') },
       updateMenuItem(),
       { type: 'separator' },
       { label: 'Settings…', click: act('settings') }, { type: 'separator' },

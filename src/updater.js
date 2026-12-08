@@ -1,84 +1,185 @@
-// Automatic updates via electron-updater, from a feed you host (any web server, e.g. your Hostinger site).
-// Set "updateFeed" in package.json to the folder URL that holds the latest*.yml files electron-builder makes.
-const { app, shell } = require('electron');
+// Automatic updates from the feed you host (openpagebrowser.com/updates/).
+//  • Windows (NSIS installer) and Linux (AppImage): electron-updater downloads and installs.
+//  • macOS: Open Page's own updater. It downloads the zip for this Mac (Intel or Apple silicon), checks its
+//    SHA-512 against latest-mac.yml and its Developer ID signature against the running app, then swaps the
+//    app in place when you click Relaunch. (Apple's Squirrel updater isn't used: it crashed unsigned builds.)
+//    If the app can't replace itself (read-only folder, or still running from the Downloads quarantine),
+//    the button opens the download page instead.
+const { app, shell, net } = require('electron');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { execFile, spawn } = require('child_process');
 const pkg = require('../package.json');
 
-const FEED = (process.env.OPENPAGE_UPDATE_FEED || pkg.updateFeed || '').trim();
+const FEED = (process.env.OPENPAGE_UPDATE_FEED || pkg.updateFeed || '').trim().replace(/\/?$/, '/');
+const HAS_FEED = FEED.length > 1;
 const DOWNLOAD_PAGE = (pkg.downloadPage || FEED).trim();
-// macOS: Squirrel (the native updater electron-updater uses) crashes unsigned/ad-hoc-signed apps at start-up,
-// so Mac builds only check the feed and offer a download, unless package.json sets "macAutoUpdate": true
-// (turn that on once Mac builds are signed with a Developer ID).
-const MAC_LITE = process.platform === 'darwin' && pkg.macAutoUpdate !== true;
+const IS_MAC = process.platform === 'darwin';
 let autoUpdater = null;
-if (!MAC_LITE) { try { ({ autoUpdater } = require('electron-updater')); } catch {} }
+if (!IS_MAC) { try { ({ autoUpdater } = require('electron-updater')); } catch {} }
 
-const state = { status: 'idle', version: null, percent: 0, message: '' };
+const state = { status: 'idle', version: null, percent: 0, message: '', canInstall: true, lastCheck: null };
 let notify = () => {};
+let macReady = null;           // { appPath } of the downloaded, verified new app
+let checking = null;
 
 function set(patch) {
   Object.assign(state, patch);
   console.log('[updater]', state.status, state.version || '', state.message || '');
-  notify({ ...state, feed: !!FEED });
+  notify(get());
 }
+const get = () => ({ ...state, feed: HAS_FEED, current: app.getVersion(), downloadPage: DOWNLOAD_PAGE });
 
 function init(onChange) {
   notify = onChange || notify;
-  if (!FEED) return set({ status: 'not-configured', message: 'Automatic updates are not set up for this build.' });
+  if (!HAS_FEED) return set({ status: 'not-configured', message: 'Automatic updates are not set up for this build.' });
   if (!app.isPackaged) return set({ status: 'dev', message: 'Updates are disabled while running from source.' });
-  if (MAC_LITE) { check(); setInterval(check, 6 * 60 * 60 * 1000).unref?.(); return; }
-  if (!autoUpdater) return set({ status: 'error', message: 'Updater module missing.' });
-
-  autoUpdater.setFeedURL({ provider: 'generic', url: FEED });
-  // macOS only installs updates into signed apps; unsigned Mac builds get a download link instead.
-  autoUpdater.autoDownload = process.platform !== 'darwin';
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.logger = null;
-
-  autoUpdater.on('checking-for-update', () => set({ status: 'checking', message: 'Checking for updates…' }));
-  autoUpdater.on('update-not-available', () => set({ status: 'current', message: 'Open Page is up to date.' }));
-  autoUpdater.on('update-available', (i) => set({ status: process.platform === 'darwin' ? 'available' : 'downloading', version: i.version,
-    message: process.platform === 'darwin' ? `Version ${i.version} is available.` : `Downloading version ${i.version}…` }));
-  autoUpdater.on('download-progress', (p) => set({ status: 'downloading', percent: Math.round(p.percent || 0), message: `Downloading update… ${Math.round(p.percent || 0)}%` }));
-  autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', version: i.version, message: `Version ${i.version} is ready. Restart to update.` }));
-  autoUpdater.on('error', (e) => set({ status: 'error', message: 'Could not check for updates' + (e && e.message ? ` (${e.message.split('\n')[0]})` : '') }));
-
-  check();
-  setInterval(check, 6 * 60 * 60 * 1000).unref?.();
-}
-
-const newer = (a, b) => {
-  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
-  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
-  return false;
-};
-
-async function checkLite() {
-  set({ status: 'checking', message: 'Checking for updates…' });
-  try {
-    const { net } = require('electron');
-    const r = await net.fetch(FEED.replace(/\/?$/, '/') + 'latest-mac.yml?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const m = /^version:\s*['"]?([\d.]+)/m.exec(await r.text());
-    if (!m) throw new Error('No version in feed');
-    if (newer(m[1], app.getVersion())) set({ status: 'available', version: m[1], message: `Version ${m[1]} is available.` });
-    else set({ status: 'current', message: 'Open Page is up to date.' });
-  } catch (e) {
-    set({ status: 'error', message: 'Could not check for updates (' + String(e && e.message || e).split('\n')[0] + ')' });
+  if (!IS_MAC) {
+    if (!autoUpdater) return set({ status: 'error', message: 'Updater module missing.' });
+    autoUpdater.setFeedURL({ provider: 'generic', url: FEED });
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.logger = null;
+    autoUpdater.on('checking-for-update', () => set({ status: 'checking', message: 'Checking for updates…' }));
+    autoUpdater.on('update-not-available', () => set({ status: 'current', version: null, message: 'Open Page is up to date.', lastCheck: Date.now() }));
+    autoUpdater.on('update-available', (i) => set({ status: 'downloading', percent: 0, version: i.version, message: `Downloading version ${i.version}…` }));
+    autoUpdater.on('download-progress', (p) => set({ status: 'downloading', percent: Math.round(p.percent || 0), message: `Downloading update… ${Math.round(p.percent || 0)}%` }));
+    autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', version: i.version, message: `Version ${i.version} is ready. Relaunch to finish updating.`, lastCheck: Date.now() }));
+    autoUpdater.on('error', (e) => {
+      // Portable / zip copies can't install themselves: point people at the download page instead.
+      const msg = String((e && e.message) || e);
+      if (state.version && /nsis|install|squirrel|not supported|ENOENT/i.test(msg)) return set({ status: 'available', canInstall: false, message: `Version ${state.version} is available.` });
+      set({ status: 'error', message: 'Could not check for updates (' + msg.split('\n')[0] + ')' });
+    });
   }
+  setTimeout(check, 8000);                                   // shortly after start-up
+  setInterval(check, 4 * 60 * 60 * 1000).unref?.();          // then every 4 hours
 }
 
 function check() {
-  if (FEED && MAC_LITE && app.isPackaged) return checkLite();
-  if (!FEED || !autoUpdater || !app.isPackaged) return;
-  autoUpdater.checkForUpdates().catch(() => {});
+  if (!HAS_FEED || !app.isPackaged) return Promise.resolve(get());
+  if (state.status === 'ready' || state.status === 'downloading') return Promise.resolve(get());
+  if (IS_MAC) return (checking = checking || macCheck().finally(() => { checking = null; }));
+  if (!autoUpdater) return Promise.resolve(get());
+  return autoUpdater.checkForUpdates().then(get, get);
+}
+
+/* ---------------- macOS ---------------- */
+const newer = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+function parseYml(text) {          // tiny reader for electron-builder's latest-mac.yml
+  const files = []; let cur = null; const top = {};
+  for (const line of text.split(/\r?\n/)) {
+    let m;
+    if ((m = /^\s*-\s*url:\s*(.+)$/.exec(line))) { cur = { url: m[1].trim().replace(/^['"]|['"]$/g, '') }; files.push(cur); }
+    else if (cur && (m = /^\s+(sha512|size):\s*(.+)$/.exec(line))) cur[m[1]] = m[2].trim().replace(/^['"]|['"]$/g, '');
+    else if ((m = /^(\w+):\s*(.*)$/.exec(line))) { top[m[1]] = m[2].trim().replace(/^['"]|['"]$/g, ''); cur = null; }
+  }
+  return { version: top.version, files };
+}
+const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { timeout: 120000 }, (err, stdout, stderr) => res({ ok: !err, out: String(stdout) + String(stderr) })));
+const appBundle = () => path.resolve(process.execPath, '..', '..', '..');
+function canSelfUpdate() {
+  const p = appBundle();
+  if (!p.endsWith('.app') || p.includes('/AppTranslocation/')) return false;
+  try { fs.accessSync(path.dirname(p), fs.constants.W_OK); fs.accessSync(p, fs.constants.W_OK); return true; } catch { return false; }
+}
+async function teamOf(appPath) {
+  const r = await run('/usr/bin/codesign', ['-dv', '--verbose=2', appPath]);
+  const m = /TeamIdentifier=(\w+)/.exec(r.out);
+  return m && m[1] !== 'not' ? m[1] : null;
+}
+
+async function macCheck() {
+  set({ status: 'checking', message: 'Checking for updates…' });
+  try {
+    const r = await net.fetch(FEED + 'latest-mac.yml?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const feed = parseYml(await r.text());
+    if (!feed.version) throw new Error('No version in update feed');
+    if (!newer(feed.version, app.getVersion())) return set({ status: 'current', version: null, message: 'Open Page is up to date.', lastCheck: Date.now() }), get();
+    const arm = process.arch === 'arm64';
+    const file = feed.files.find(f => arm ? /arm64|apple-silicon/i.test(f.url) : !/arm64|apple-silicon/i.test(f.url)) || feed.files[0];
+    if (!file || !canSelfUpdate()) {
+      return set({ status: 'available', version: feed.version, canInstall: false, lastCheck: Date.now(),
+        message: `Version ${feed.version} is available.` + (file ? ' Move Open Page to your Applications folder to update automatically.' : '') }), get();
+    }
+    await macDownload(feed.version, file);
+  } catch (e) {
+    set({ status: 'error', message: 'Could not check for updates (' + String((e && e.message) || e).split('\n')[0] + ')' });
+  }
+  return get();
+}
+
+async function macDownload(version, file) {
+  set({ status: 'downloading', version, percent: 0, canInstall: true, message: `Downloading version ${version}…` });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpage-update-'));
+  const zip = path.join(dir, 'update.zip');
+  const res = await net.fetch(FEED + encodeURIComponent(file.url), { cache: 'no-store' });
+  if (!res.ok || !res.body) throw new Error('Download failed (HTTP ' + res.status + ')');
+  const total = Number(file.size) || Number(res.headers.get('content-length')) || 0;
+  const hash = crypto.createHash('sha512');
+  const out = fs.createWriteStream(zip);
+  const reader = res.body.getReader();
+  let got = 0, lastPct = -1;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const buf = Buffer.from(value);
+    hash.update(buf); got += buf.length;
+    if (!out.write(buf)) await new Promise(r => out.once('drain', r));
+    const pct = total ? Math.floor(got * 100 / total) : 0;
+    if (pct !== lastPct) { lastPct = pct; set({ status: 'downloading', percent: pct, message: `Downloading update… ${pct}%` }); }
+  }
+  await new Promise(r => out.end(r));
+  if (file.sha512 && hash.digest('base64') !== file.sha512) throw new Error('Downloaded file is corrupted. Try again.');
+  set({ status: 'downloading', percent: 100, message: 'Verifying update…' });
+  const ex = path.join(dir, 'x');
+  fs.mkdirSync(ex);
+  if (!(await run('/usr/bin/ditto', ['-x', '-k', zip, ex])).ok) throw new Error('Could not unpack the update');
+  const newApp = path.join(ex, fs.readdirSync(ex).find(n => n.endsWith('.app')) || '');
+  if (!newApp.endsWith('.app')) throw new Error('Update has no app inside');
+  if (!(await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', newApp])).ok) throw new Error('Update signature is not valid');
+  const [mine, theirs] = await Promise.all([teamOf(appBundle()), teamOf(newApp)]);
+  if (!theirs || (mine && mine !== theirs)) throw new Error('Update is not signed by the Open Page developer');
+  try { fs.unlinkSync(zip); } catch {}
+  macReady = { appPath: newApp };
+  set({ status: 'ready', version, percent: 100, lastCheck: Date.now(), message: `Version ${version} is ready. Relaunch to finish updating.` });
+}
+
+function macInstall() {
+  const target = appBundle();
+  const script = path.join(os.tmpdir(), 'openpage-swap.sh');
+  fs.writeFileSync(script, `#!/bin/bash
+APP="$1"; NEW="$2"; PID="$3"
+for i in $(seq 1 200); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
+rm -rf "$APP.updating-old"
+if mv "$APP" "$APP.updating-old" && /usr/bin/ditto "$NEW" "$APP"; then
+  rm -rf "$APP.updating-old"
+else
+  rm -rf "$APP"; mv "$APP.updating-old" "$APP"
+fi
+/usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+rm -rf "$(dirname "$(dirname "$NEW")")"
+/usr/bin/open "$APP"
+`, { mode: 0o755 });
+  spawn('/bin/bash', [script, target, macReady.appPath, String(process.pid)], { detached: true, stdio: 'ignore' }).unref();
+  app.quit();
 }
 
 function install() {
   if (state.status === 'ready') {
-    try { require('./store').setting('restoreOnce', true); require('./store').flush(); } catch {}
+    try { const store = require('./store'); store.setting('restoreOnce', true); store.flush(); } catch {}
+    if (IS_MAC) return macReady ? macInstall() : undefined;
     return autoUpdater && autoUpdater.quitAndInstall();
   }
   if (state.status === 'available') return shell.openExternal(DOWNLOAD_PAGE);
+  return check();
 }
 
-module.exports = { init, check, install, get: () => ({ ...state, feed: !!FEED }) };
+module.exports = { init, check, install, get };
