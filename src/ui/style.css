@@ -299,6 +299,16 @@ body.vtabs-right #sbCollapse svg { transform: scaleX(-1); }
 body.sb-collapsed.vtabs-left #sbCollapse svg { transform: scaleX(-1); }
 body.sb-collapsed.vtabs-right #sbCollapse svg { transform: none; }
 
+#sbResize { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 6; }
+body.vtabs-left #sbResize { right: -1px; }
+body.vtabs-right #sbResize { left: -1px; }
+#sbResize:hover, body.sb-resizing #sbResize { background: var(--accent); opacity: .55; }
+body.sb-collapsed #sbResize { display: none; }
+body.sb-resizing, body.sb-resizing * { cursor: ew-resize !important; user-select: none; }
+body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-select: none; }
+#vtabs .tab.dragging { position: relative; z-index: 3; opacity: .92; box-shadow: 0 6px 18px rgba(0,0,0,.3); background: var(--tab); pointer-events: none; }
+#vtabs .tab.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+#vtabs.drop-end { box-shadow: inset 0 -2px 0 var(--accent); }
 #vtabs { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 2px 8px 12px; display: flex; flex-direction: column; gap: 2px; }
 #vtabs .tab { width: auto; flex: none; height: 36px; border-radius: var(--radius); padding: 0 6px 0 10px; }
 #vtabs .tab.active { background: var(--tab); color: var(--text); }

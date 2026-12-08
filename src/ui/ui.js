@@ -46,14 +46,16 @@ const SPEAKER_OFF = '<svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9H5z"/><
 function tabHTML(t, vertical) {
   const showTitle = !t.pinned;
   return `
-    <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned ? 'pinned' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="true">
+    <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned ? 'pinned' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="${vertical ? 'false' : 'true'}">
       ${t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}">` : '<span class="ph"></span>'}
       ${showTitle ? `<span class="title">${esc(t.title || 'New Tab')}</span>` : ''}
       ${t.audible || t.muted ? `<button class="audio" data-mute="${t.id}" draggable="false" title="${t.muted ? 'Unmute tab' : 'Mute tab'}" aria-label="${t.muted ? 'Unmute tab' : 'Mute tab'}">${t.muted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
       ${t.pinned ? '' : `<button class="x" data-close="${t.id}" draggable="false" title="Close tab" aria-label="Close tab">✕</button>`}
     </div>`;
 }
+let vDrag = null, renderHeld = false;
 function renderTabs() {
+  if (vDrag && vDrag.active) { renderHeld = true; return; }   // don't rebuild the list under a tab you're dragging
   if (document.body.classList.contains('vtabs')) {
     const pinned = state.tabs.filter(t => t.pinned), rest = state.tabs.filter(t => !t.pinned);
     $('#vtabs').innerHTML = (pinned.length ? `<div class="pinned-row">${pinned.map(t => tabHTML(t, true)).join('')}</div>` : '')
@@ -165,6 +167,57 @@ function bindTabList(el, vertical) {
     }
     return els.length;
   };
+  if (vertical) {
+    // Vertical tabs: press and drag with the mouse to reorder (pointer-based, so it works the same on Mac, Windows and Linux).
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('[data-close], [data-mute]')) return;
+      const tab = e.target.closest('.tab'); if (!tab) return;
+      vDrag = { id: +tab.dataset.id, y0: e.clientY, x0: e.clientX, active: false, to: null };
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (!vDrag) return;
+      if (!vDrag.active) {
+        if (Math.abs(e.clientY - vDrag.y0) < 5 && Math.abs(e.clientX - vDrag.x0) < 5) return;
+        vDrag.active = true; document.body.classList.add('tab-dragging'); closeOverlays();
+      }
+      const tab = el.querySelector(`.tab[data-id="${vDrag.id}"]`); if (!tab) return;
+      tab.classList.add('dragging');
+      tab.style.transform = `translateY(${e.clientY - vDrag.y0}px)`;
+      // drop position among the other tabs (the dragged one is ignored)
+      const others = [...el.querySelectorAll('.tab')];
+      let to = others.length;
+      for (let i = 0; i < others.length; i++) {
+        if (others[i] === tab) continue;
+        const r = others[i].getBoundingClientRect();
+        const pinned = others[i].classList.contains('pinned');
+        const before = pinned ? (e.clientY < r.bottom && e.clientX < r.left + r.width / 2) || e.clientY < r.top : e.clientY < r.top + r.height / 2;
+        if (before) { to = i; break; }
+      }
+      vDrag.to = to;
+      others.forEach((t, j) => t.classList.toggle('drop-before', j === to && t !== tab));
+      el.classList.toggle('drop-end', to === others.length);
+      // auto-scroll near the top/bottom of the list
+      const box = el.getBoundingClientRect();
+      if (e.clientY < box.top + 24) el.scrollTop -= 8; else if (e.clientY > box.bottom - 24) el.scrollTop += 8;
+    });
+    const endDrag = () => {
+      if (!vDrag) return;
+      const d = vDrag; vDrag = null;
+      document.body.classList.remove('tab-dragging'); el.classList.remove('drop-end');
+      el.querySelectorAll('.tab').forEach(t => { t.classList.remove('dragging', 'drop-before'); t.style.transform = ''; });
+      if (d.active && d.to != null) {
+        let to = d.to;
+        const from = state.tabs.findIndex(t => t.id === d.id);
+        if (from > -1 && to > from) to--;
+        if (to !== from) api.send('moveTab', { id: d.id, to });
+      }
+      if (renderHeld) { renderHeld = false; renderTabs(); }
+    };
+    document.addEventListener('mouseup', endDrag);
+    window.addEventListener('blur', endDrag);
+    el.addEventListener('click', (e) => { if (document.body.classList.contains('tab-dragging')) e.stopPropagation(); }, true);
+    return;
+  }
   el.addEventListener('dragstart', (e) => {
     const tab = e.target.closest('.tab');
     if (!tab) return;
@@ -197,6 +250,30 @@ function bindTabList(el, vertical) {
 let dragId = null;
 bindTabList($('#tabs'), false);
 bindTabList($('#vtabs'), true);
+// Drag the edge of the vertical tab bar to resize it (double-click the edge to reset).
+(() => {
+  const h = $('#sbResize'); let w = null, raf = 0;
+  const widthAt = (x) => Math.max(160, Math.min(480, Math.round(document.body.classList.contains('vtabs-right') ? window.innerWidth - x : x)));
+  h.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); try { h.setPointerCapture(e.pointerId); } catch {} w = null;
+    document.body.classList.add('sb-resizing'); closeOverlays();
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!document.body.classList.contains('sb-resizing')) return;
+    w = widthAt(e.clientX);
+    document.documentElement.style.setProperty('--side-w', w + 'px');
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; api.send('sidebarWidth', w); });
+  });
+  const done = (e) => {
+    if (!document.body.classList.contains('sb-resizing')) return;
+    document.body.classList.remove('sb-resizing');
+    try { h.releasePointerCapture(e.pointerId); } catch {}
+    if (w != null) api.setSetting('verticalTabsWidth', w);
+  };
+  document.addEventListener('pointerup', done); document.addEventListener('pointercancel', done); window.addEventListener('blur', done);
+  h.addEventListener('dblclick', () => { document.documentElement.style.setProperty('--side-w', '240px'); api.setSetting('verticalTabsWidth', 240); });
+})();
 $('#sbNew').onclick = () => { closeOverlays(); api.send('newTab'); };
 $('#sbCollapse').onclick = () => api.send('toggleSidebar');
 $('#newtab').onclick = () => { closeOverlays(); api.send('newTab'); };
@@ -468,7 +545,7 @@ function renderSettings() {
         seg('glassStyle', [['clear', 'Clear'], ['frosted', 'Frosted'], ['tinted', 'Tinted']], s.glassStyle)) : ''}
       ${set('Tab layout', 'Show tabs across the top, or as a vertical list on the left or right.',
         seg('tabLayout', [['top', 'Top'], ['left', 'Left'], ['right', 'Right']], s.tabLayout || 'top'))}
-      ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Vertical tab width', '',
+      ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Vertical tab width', 'Or drag the edge of the tab list with your mouse. Double-click the edge to reset.',
         seg('verticalTabsWidth', [[200, 'Narrow'], [240, 'Medium'], [300, 'Wide']], Number(s.verticalTabsWidth) || 240)) +
         set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
       ${set('Accent color', 'Used for highlights, toggles and the active address bar.',

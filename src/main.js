@@ -613,7 +613,9 @@ function exitHtmlFullscreen(state) {
 // Tab layout: 'top' (classic tab strip) or a vertical tab bar on the 'left' / 'right'.
 const tabLayout = () => (['left', 'right'].includes(S('tabLayout')) ? S('tabLayout') : 'top');
 const verticalTabs = () => tabLayout() !== 'top';
-const sidebarWidth = () => (!verticalTabs() ? 0 : S('verticalTabsCollapsed') ? SIDEBAR_COLLAPSED : (Number(S('verticalTabsWidth')) || 240));
+let liveSideW = null;   // width while you're dragging the tab bar's edge
+const clampSideW = (w) => Math.max(160, Math.min(480, Math.round(Number(w) || 240)));
+const sidebarWidth = () => (!verticalTabs() ? 0 : S('verticalTabsCollapsed') ? SIDEBAR_COLLAPSED : clampSideW(liveSideW ?? S('verticalTabsWidth')));
 const toolbarHeight = () => (verticalTabs() ? TOOLBAR_ONLY_HEIGHT : TOOLBAR_HEIGHT);
 const chromeHeight = (state) => state.htmlFullscreen ? 0 : toolbarHeight() + (S('showBookmarks') || state.findOpen ? BOOKMARKS_HEIGHT : 0);
 
@@ -779,6 +781,7 @@ function run(state, action, arg) {
     }
     case 'selectTab': { const x = arg === 9 ? state.tabs[state.tabs.length - 1] : state.tabs[arg - 1]; if (x) activateTab(state, x.id); return; }
     case 'moveTab': return moveTab(state, arg.id, arg.to);
+    case 'sidebarWidth': liveSideW = arg == null ? null : clampSideW(arg); return layoutAll();
     case 'tabMenu': return tabMenu(state, arg);
     case 'toggleMute': { const x = state.tabs.find(y => y.id === arg); if (x) { x.muted = !x.muted; if (x.view) x.view.webContents.setAudioMuted(x.muted); sync(state); } return; }
     case 'reopenClosed': return reopenClosed(state);
@@ -978,7 +981,6 @@ const ALLOWED = {
   memorySaver: [0, 15, 30, 60, 120],
   newTabPage: ['start', 'blank', 'home'],
   tabLayout: ['top', 'left', 'right'],
-  verticalTabsWidth: [200, 240, 300],
   secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9']
 };
 const BOOLEANS = ['autoUpdate', 'adblock', 'showBookmarks', 'blockThirdPartyCookies', 'gpc', 'askDownload', 'httpsOnly', 'spellcheck',
@@ -1017,7 +1019,8 @@ ipcMain.handle('setSetting', (e, key, value) => {
   else if (key === 'homepage') {
     value = String(value || '').trim();
     if (value && !/^https?:\/\//i.test(value)) value = 'https://' + value;
-  } else if (!ALLOWED[key]) return false;
+  } else if (key === 'verticalTabsWidth') { value = clampSideW(value); liveSideW = null; }
+  else if (!ALLOWED[key]) return false;
   store.setting(key, value);
 
   if (['theme', 'glassStyle', 'accent'].includes(key) || key === 'search') {
