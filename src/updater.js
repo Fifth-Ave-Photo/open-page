@@ -108,6 +108,12 @@ async function macCheck() {
     const feed = parseYml(await r.text());
     if (!feed.version) throw new Error('No version in update feed');
     if (!newer(feed.version, app.getVersion())) return set({ status: 'current', version: null, message: 'Open Page is up to date.', lastCheck: Date.now() }), get();
+    // Open Page 2.0+ runs on macOS 13 (Ventura) or later. On older Macs, say so instead of installing a version that can't open.
+    const darwinMajor = parseInt(require('os').release(), 10) || 0;     // Darwin 22 = macOS 13
+    if (darwinMajor && darwinMajor < 22 && parseInt(feed.version, 10) >= 2) {
+      return set({ status: 'available', version: feed.version, canInstall: false, lastCheck: Date.now(),
+        message: `Version ${feed.version} needs macOS 13 (Ventura) or later. Update macOS to get it — this version keeps working.` }), get();
+    }
     const arm = process.arch === 'arm64';
     const file = feed.files.find(f => arm ? /arm64|apple-silicon/i.test(f.url) : !/arm64|apple-silicon/i.test(f.url)) || feed.files[0];
     if (!file || !canSelfUpdate()) {

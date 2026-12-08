@@ -93,6 +93,9 @@ const isGoogleSignin = (u) => { try { return /^accounts\.(google|youtube)\.com$/
 /* ---------------- speed: cache & networking ---------------- */
 app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));   // 512 MB page cache
 app.commandLine.appendSwitch('enable-features', 'ParallelDownloading');      // faster large downloads
+// Chromium's built-in http→https auto-upgrade has no fallback page in Electron, so http-only sites would just fail.
+// Open Page does this itself (Settings → HTTPS-Only), with an automatic fallback to http when a site has no https.
+app.commandLine.appendSwitch('disable-features', 'HttpsUpgrades,HttpsFirstModeV2ForEngagedSites,HttpsFirstBalancedModeAutoEnable');
 const safeBypass = new Set();            // hosts the user chose to visit despite a Safe Browsing warning
 const WARNING_PAGE = 'openpage://pages/warning.html';
 const DANGEROUS_EXT = /\.(exe|msi|msix|bat|cmd|com|scr|pif|vbs|vbe|js|jse|wsf|ps1|hta|cpl|jar|dmg|pkg|mpkg|app|command|sh|apk|appimage|deb|rpm|iso|img|reg|lnk|dll)$/i;
@@ -236,7 +239,7 @@ function setupSession(ses, isPrivate) {
     if (isGoogleSignin(d.url)) {
       h['User-Agent'] = SIGNIN_UA;
       for (const k of Object.keys(h)) if (/^sec-ch-ua/i.test(k)) delete h[k];   // Firefox doesn't send Chrome's client hints
-    }
+    } else if (h['User-Agent'] === SIGNIN_UA) h['User-Agent'] = CHROME_UA;     // never leak the sign-in identity to other sites
     if (S('gpc')) { h['Sec-GPC'] = '1'; h['DNT'] = '1'; }
     if (S('blockThirdPartyCookies') && isThirdParty(d)) delete h['Cookie'];
     cb({ requestHeaders: h });
@@ -279,8 +282,9 @@ function setupSession(ses, isPrivate) {
         message: `“${item.getFilename()}” can run programs on your computer.`,
         detail: `${from ? `It's from ${from}${insecure ? ' over an insecure connection' : ''}. ` : ''}Only keep it if you trust where it came from.`
       }).then(({ response }) => {
-        if (response === 0 && !item.isDone()) item.resume();
-        else if (!item.isDone()) { item.cancel(); dl.state = 'cancelled'; broadcast('downloads', downloads); }
+        const going = () => { try { return item.getState() === 'progressing' || item.isPaused(); } catch { return false; } };
+        if (response === 0 && going()) item.resume();
+        else if (going()) { item.cancel(); dl.state = 'cancelled'; broadcast('downloads', downloads); }
       });
     }
     const refresh = () => {
