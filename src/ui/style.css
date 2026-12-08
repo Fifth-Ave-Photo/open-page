@@ -408,3 +408,26 @@ body.panel-full #panelBody { padding: 12px max(28px, calc((100% - 760px) / 2)) 4
 #panelClear.danger { color: #ff6b6b; }
 .set-upd { padding: 16px 18px; }
 .set-upd a { color: var(--accent); }
+
+/* ---- 1.8.4: settings left menu + search ---- */
+.settings-wrap { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 36px; justify-content: center; align-items: start; }
+.settings-wrap .settings { margin: 0; max-width: none; padding-top: 0; }
+.set-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 22px; }
+.set-nav button { display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 14px; border-radius: 19px; color: var(--muted); text-align: left; font-size: 14px; }
+.set-nav button svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.set-nav button:hover { background: var(--tab-hover); color: var(--text); }
+.set-nav button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); font-weight: 600; }
+.set-nav button.on svg { color: var(--accent); }
+.set-nav button.dim { opacity: .35; }
+.set-sec { scroll-margin-top: 8px; }
+.set-hidden { display: none !important; }
+.settings.searching .set-sec h3 { margin-top: 18px; }
+body.pk-settings.panel-full #panel .panel-head { padding-left: max(28px, calc((100% - 1006px) / 2)); padding-right: max(28px, calc((100% - 1006px) / 2)); }
+body.pk-settings.panel-full #panelBody { padding: 0 28px 40px; }
+body.pk-settings.panel-full #panelSearch { width: 360px; }
+@media (max-width: 900px) {
+  .settings-wrap { grid-template-columns: minmax(0, 1fr); }
+  .set-nav { position: static; flex-direction: row; flex-wrap: wrap; padding-top: 12px; }
+  .set-nav button span { display: none; }
+  .set-nav button { padding: 0 10px; }
+}
