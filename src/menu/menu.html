@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self'">
+<style>
+  :root { --bg: #1b1e24; --text: #e8eaef; --muted: #98a0ad; --hl: #2a2e37; --line: #2c3039; --accent: #f5b942; --w: 320px; }
+  body.light { --bg: #ffffff; --text: #1b1d22; --muted: #5d6370; --hl: #eef0f4; --line: #dde1e7; }
+  body.glass { --bg: rgba(28,30,42,.86); --text: #fff; --muted: rgba(255,255,255,.62); --hl: rgba(255,255,255,.12); --line: rgba(255,255,255,.16); }
+  body.glass.frosted { --bg: rgba(248,248,252,.88); --text: #12141a; --muted: rgba(0,0,0,.55); --hl: rgba(0,0,0,.06); --line: rgba(0,0,0,.1); }
+  body.accent-blue { --accent: #4c8dff; } body.accent-purple { --accent: #a07bff; } body.accent-green { --accent: #3ecf8e; } body.accent-pink { --accent: #ff6fae; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font: 13.5px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #shade { position: fixed; inset: 0; background: rgba(0,0,0,.28); opacity: 0; transition: opacity .22s ease; }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: var(--w); background: var(--bg); color: var(--text);
+    border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(0,0,0,.28); display: flex; flex-direction: column;
+    transform: translateX(105%); transition: transform .26s cubic-bezier(.2,.8,.2,1); backdrop-filter: blur(30px) saturate(170%); }
+  body.open #shade { opacity: 1; }
+  body.open #drawer { transform: none; }
+  @media (prefers-reduced-motion: reduce) { #shade, #drawer { transition: none; } }
+  header { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; }
+  header img { width: 34px; height: 34px; border-radius: 9px; }
+  header b { font-size: 16px; display: block; }
+  header span { color: var(--muted); font-size: 12px; }
+  #x { margin-left: auto; width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
+  #x:hover { background: var(--hl); color: var(--text); }
+  nav { flex: 1; overflow-y: auto; padding: 4px 8px 16px; }
+  .sep { height: 1px; background: var(--line); margin: 6px 8px; }
+  .it { display: flex; align-items: center; gap: 12px; width: 100%; height: 38px; padding: 0 10px; border: 0; border-radius: 9px;
+    background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .it:hover, .it:focus-visible { background: var(--hl); outline: none; }
+  .it svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+  .it .k { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .it.upd { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
+  .zoom { display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 10px; }
+  .zoom svg { width: 17px; height: 17px; fill: none; stroke: var(--muted); stroke-width: 1.9; stroke-linecap: round; }
+  .zoom .zb { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  .zoom button { width: 30px; height: 28px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 15px; cursor: pointer; }
+  .zoom button:hover { background: var(--hl); }
+  #zl { min-width: 46px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <div id="shade"></div>
+  <aside id="drawer" role="menu" aria-label="Open Page menu">
+    <header><img src="logo.png" alt=""><div><b>Open Page</b><span id="ver"></span></div><button id="x" aria-label="Close menu">✕</button></header>
+    <nav id="nav"></nav>
+  </aside>
+  <script src="menu.js"></script>
+</body>
+</html>

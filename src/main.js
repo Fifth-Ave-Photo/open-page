@@ -21,7 +21,7 @@ const BOOKMARKS_HEIGHT = 28;             // bookmarks bar / find bar row
 const APP_SCHEME = 'openpage';
 const NEWTAB_BASE = 'openpage://pages/newtab.html';
 const ERROR_PAGE = 'openpage://pages/error.html';
-const APP_ROOTS = { ui: 'ui', pages: 'pages', suggest: 'suggest' };
+const APP_ROOTS = { ui: 'ui', pages: 'pages', suggest: 'suggest', menu: 'menu' };
 protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 function registerAppProtocol(ses) {
@@ -631,6 +631,7 @@ function layout(state) {
   const kind = pageKindOf(t.url);
   t.view.setVisible(!kind);
   if (!state.win.webContents.isDestroyed()) { state.win.webContents.send('panelWidth', kind ? 0 : pw); state.win.webContents.send('pageTab', kind); }
+  if (state.drawerOpen && state.drawer) { const [cw, ch] = state.win.getContentSize(); state.drawer.setBounds({ x: 0, y: 0, width: cw, height: ch }); state.win.contentView.addChildView(state.drawer); }
 }
 function layoutAll() { for (const s of windows.values()) layout(s); }
 
@@ -883,42 +884,57 @@ const stateFor = (sender) => {
 };
 ipcMain.on('ui', (e, action, arg) => { const s = stateFor(e.sender); if (s) run(s, action, arg); });
 
-// The ☰ menu is a real system menu, so it floats over the page instead of hiding it.
-ipcMain.on('showMenu', (e, pos) => {
-  const s = stateFor(e.sender);
-  if (!s) return;
-  const go = (action, arg) => () => run(s, action, arg);
-  const panel = (kind) => () => openPageTab(s, kind);
-  const u = updater.get();
-  const items = [
-    ...(u.status === 'ready' || u.status === 'available' ? [{ label: u.status === 'ready' ? `Restart to Update to ${u.version}` : `Download Open Page ${u.version}…`, click: () => updater.install() }, { type: 'separator' }] : []),
-    { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: go('newTab') },
-    { label: 'New Window', accelerator: 'CmdOrCtrl+N', click: go('newWindow') },
-    { label: 'New Private Window', accelerator: 'CmdOrCtrl+Shift+N', click: go('newPrivateWindow') },
-    { label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', click: go('reopenClosed') },
-    { type: 'separator' },
-    { label: 'History', accelerator: 'CmdOrCtrl+Y', click: panel('history') },
-    { label: 'Bookmarks', click: panel('bookmarks') },
-    { label: 'Downloads', click: panel('downloads') },
-    { label: 'Extensions', click: panel('extensions') },
-    { label: 'Chrome Web Store', click: go('webStore') },
-    { type: 'separator' },
-    { label: 'Find in Page…', accelerator: 'CmdOrCtrl+F', click: go('find') },
-    { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: go('print') },
-    { label: 'Save Page As…', accelerator: 'CmdOrCtrl+S', click: go('savePage') },
-    { label: 'Zoom', submenu: [
-      { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: go('zoomIn') },
-      { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: go('zoomOut') },
-      { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: go('zoomReset') },
-    ] },
-    { label: 'Developer Tools', accelerator: IS_MAC ? 'Alt+Cmd+I' : 'F12', click: go('devtools') },
-    { type: 'separator' },
-    { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: panel('settings') },
-  ];
-  // accelerators here are display-only; the real shortcuts are handled in handleShortcut
-  for (const it of items) if (it.accelerator) it.registerAccelerator = false;
-  for (const it of items) if (it.submenu) for (const sub of it.submenu) sub.registerAccelerator = false;
-  Menu.buildFromTemplate(items).popup({ window: s.win, x: Math.round(pos?.x || 0), y: Math.round(pos?.y || 0) });
+// The ☰ menu: a drawer that slides in from the right, drawn in its own transparent layer above the page.
+function ensureDrawer(state) {
+  if (state.drawer && !state.drawer.webContents.isDestroyed()) return state.drawer;
+  const v = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'menu', 'preload.js'), partition: UI_PARTITION, contextIsolation: true, sandbox: true } });
+  v.setBackgroundColor('#00000000');
+  v.webContents.loadURL('openpage://menu/menu.html').catch(() => {});
+  v.webContents.on('will-navigate', (e) => e.preventDefault());
+  v.webContents.on('before-input-event', (e, input) => {      // keep shortcuts like ⌘T working while the menu is open
+    if (input.type === 'keyDown' && (input.meta || input.control) && input.key.length === 1) { closeDrawer(state, true); handleShortcut(state, e, input); }
+  });
+  state.drawer = v;
+  return v;
+}
+const zoomPct = (state) => { const wc = activeTab(state)?.view?.webContents; return wc ? Math.round(wc.getZoomFactor() * 100) : 100; };
+function openDrawer(state) {
+  if (state.drawerOpen) return closeDrawer(state);
+  hideSuggest(state);
+  const v = ensureDrawer(state);
+  const [w, h] = state.win.getContentSize();
+  v.setBounds({ x: 0, y: 0, width: w, height: h });
+  state.win.contentView.addChildView(v);
+  state.drawerOpen = true;
+  const data = { theme: themeClass(), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate };
+  const send = () => { v.webContents.send('drawer-open', data); v.webContents.focus(); };
+  if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
+}
+function closeDrawer(state, instant) {
+  if (!state.drawerOpen || !state.drawer) return;
+  state.drawerOpen = false;
+  if (instant) return drawerGone(state);
+  state.drawer.webContents.send('drawer-close');
+  clearTimeout(state.drawerTimer);
+  state.drawerTimer = setTimeout(() => drawerGone(state), 400);   // safety net if the page doesn't answer
+}
+function drawerGone(state) {
+  clearTimeout(state.drawerTimer);
+  if (state.drawerOpen || !state.drawer || state.win.isDestroyed()) return;
+  try { state.win.contentView.removeChildView(state.drawer); } catch {}
+  activeTab(state)?.view?.webContents.focus();
+}
+const drawerState = (sender) => { for (const s of windows.values()) if (s.drawer && s.drawer.webContents === sender) return s; };
+ipcMain.on('showMenu', (e) => { const s = stateFor(e.sender); if (s) openDrawer(s); });
+ipcMain.on('drawer-dismiss', (e) => { const s = drawerState(e.sender); if (s) closeDrawer(s); });
+ipcMain.on('drawer-closed', (e) => { const s = drawerState(e.sender); if (s) drawerGone(s); });
+ipcMain.on('drawer-act', (e, action, arg) => {
+  const s = drawerState(e.sender); if (!s) return;
+  if (action === 'zoomIn' || action === 'zoomOut') { run(s, action); return setTimeout(() => s.drawer.webContents.send('drawer-zoom', zoomPct(s)), 30); }
+  closeDrawer(s);
+  if (action === 'installUpdate') return updater.install();
+  if (action === 'openPage') return openPageTab(s, arg);
+  run(s, action, arg);
 });
 ipcMain.on('key', (e, input) => {
   const s = stateFor(e.sender);
