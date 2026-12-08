@@ -26,3 +26,13 @@ if (location.hostname === 'chromewebstore.google.com') {
     Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => fake, configurable: true });
   })()`);
 }
+
+// Google sign-in: Open Page presents itself as Firefox there (see main.js), so hide Chrome-only signals that would contradict that.
+if (/^accounts\.(google|youtube)\.com$/i.test(location.hostname)) {
+  webFrame.executeJavaScript(`(() => {
+    try {
+      Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => undefined, configurable: true });
+      Object.defineProperty(Navigator.prototype, 'vendor', { get: () => '', configurable: true });
+    } catch (e) {}
+  })()`);
+}

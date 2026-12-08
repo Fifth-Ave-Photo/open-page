@@ -81,6 +81,15 @@ app.userAgentFallback = app.userAgentFallback
 
 app.setName('Open Page');
 
+// Google's sign-in page refuses browsers it thinks are "embedded" Chromium apps ("This browser or app may not be secure").
+// On Google's sign-in pages only, Open Page presents itself as Firefox — the same approach other independent browsers use.
+// Every other site keeps seeing the normal Chrome user agent.
+const CHROME_UA = app.userAgentFallback;
+const SIGNIN_UA = process.platform === 'darwin' ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0'
+  : process.platform === 'win32' ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
+  : 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+const isGoogleSignin = (u) => { try { return /^accounts\.(google|youtube)\.com$/i.test(new URL(u).hostname); } catch { return false; } };
+
 /* ---------------- speed: cache & networking ---------------- */
 app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));   // 512 MB page cache
 app.commandLine.appendSwitch('enable-features', 'ParallelDownloading');      // faster large downloads
@@ -224,6 +233,10 @@ function setupSession(ses, isPrivate) {
 
   ses.webRequest.onBeforeSendHeaders(filter, (d, cb) => {
     const h = d.requestHeaders;
+    if (isGoogleSignin(d.url)) {
+      h['User-Agent'] = SIGNIN_UA;
+      for (const k of Object.keys(h)) if (/^sec-ch-ua/i.test(k)) delete h[k];   // Firefox doesn't send Chrome's client hints
+    }
     if (S('gpc')) { h['Sec-GPC'] = '1'; h['DNT'] = '1'; }
     if (S('blockThirdPartyCookies') && isThirdParty(d)) delete h['Cookie'];
     cb({ requestHeaders: h });
@@ -340,8 +353,16 @@ function profileSession(pid) {
   const part = profilePartition(pid);
   const ses = part ? session.fromPartition(part) : session.defaultSession;
   setupSession(ses, false);
+  if (part && !compatDone.has(part)) {          // the Google sign-in / Web Store compatibility script, for extra profiles too
+    compatDone.add(part);
+    try {
+      const f = { id: 'openpage-webstore-compat', type: 'frame', filePath: path.join(__dirname, 'webstore-compat.js') };
+      if (ses.registerPreloadScript) ses.registerPreloadScript(f); else ses.setPreloads([...ses.getPreloads(), f.filePath]);
+    } catch {}
+  }
   return ses;
 }
+const compatDone = new Set();
 const allProfileSessions = () => profilesList().map(p => profileSession(p.id));
 const tabPartition = (state, tab) => (state.isPrivate ? state.partition : profilePartition(profileOf(tab.spaceId)));
 const tabUsesExtensions = (state, tab) => !!extensions && !state.isPrivate && profileOf(tab.spaceId) === 'default';
@@ -662,6 +683,10 @@ function attachView(state, tab, url) {
   wc.on('will-navigate', (e, u) => { if (/^(file|openpage):/.test(u) && !isInternal(tab.url)) e.preventDefault(); });
   wc.on('will-attach-webview', (e) => e.preventDefault());
   wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { tab.blocked = 0; tab.favicon = null; } });
+  // keep navigator.userAgent in step with the header on Google's sign-in pages
+  const signinUA = (u) => { const want = isGoogleSignin(u) ? SIGNIN_UA : CHROME_UA; if (wc.getUserAgent() !== want) wc.setUserAgent(want); };
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) signinUA(e.url); });
+  wc.on('did-redirect-navigation', (e) => { if (e.isMainFrame) signinUA(e.url); });
   wc.on('did-start-loading', () => { tab.loading = true; sync(state); });
   wc.on('did-stop-loading', () => { tab.loading = false; sync(state); });
   wc.on('page-title-updated', (_, title) => {
