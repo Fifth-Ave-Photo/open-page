@@ -815,6 +815,10 @@ function run(state, action, arg) {
     case 'toggleBookmarksBar': store.setting('showBookmarks', !S('showBookmarks')); layoutAll(); return broadcast('settings', uiSettings());
     case 'toggleBookmark': if (t && !isInternal(t.url)) { store.toggleBookmark(t.url, t.title); syncAll(); } return;
     case 'removeBookmark': store.removeBookmark(arg); return syncAll();
+    case 'addBookmark': { const u = cleanBookmarkUrl(arg && arg.url); if (u) { store.addBookmark(u, (arg.title || '').trim()); syncAll(); } return; }
+    case 'updateBookmark': { const u = cleanBookmarkUrl(arg && arg.url); if (u) { store.updateBookmark(arg.oldUrl, u, (arg.title || '').trim()); syncAll(); } return; }
+    case 'moveBookmark': store.moveBookmark(arg.url, arg.delta); return syncAll();
+    case 'removeHistory': return store.removeHistory(Array.isArray(arg) ? arg : []);
     case 'toggleAdblock': store.setting('adblock', !S('adblock')); syncAll(); broadcast('settings', uiSettings()); return wc?.reload();
     case 'panel':
       state.panelOpen = !!arg; if (arg) hideSuggest(state); layout(state);
@@ -1199,6 +1203,13 @@ function updateMenuItem() {
   if (u.status === 'ready') return { label: `Restart to Update to ${u.version}`, click: () => updater.install() };
   if (u.status === 'available') return { label: `Get Open Page ${u.version}…`, click: () => runFocused('openPage', 'about') };
   return { label: 'Check for Updates…', enabled: !!u.feed, click: () => { runFocused('openPage', 'about'); updater.check(); } };
+}
+
+function cleanBookmarkUrl(u) {
+  u = String(u || '').trim();
+  if (!u) return '';
+  if (!/^[a-z][\w+.-]*:/i.test(u)) u = 'https://' + u;
+  try { const x = new URL(u); return /^(https?|file|ftp):$/.test(x.protocol) ? x.href : ''; } catch { return ''; }
 }
 
 function runFocused(action, arg) {

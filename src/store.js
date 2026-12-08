@@ -88,6 +88,30 @@ module.exports = {
   removeBookmark(url) {
     load(); data.bookmarks = data.bookmarks.filter(b => b.url !== url); save();
   },
+  addBookmark(url, title) {
+    load();
+    const b = data.bookmarks.find(x => x.url === url);
+    if (b) b.title = title || b.title; else data.bookmarks.push({ url, title: title || url });
+    save();
+  },
+  updateBookmark(oldUrl, url, title) {
+    load();
+    const b = data.bookmarks.find(x => x.url === oldUrl);
+    if (!b) return;
+    if (url !== oldUrl) data.bookmarks = data.bookmarks.filter(x => x === b || x.url !== url);
+    b.url = url; b.title = title || url; save();
+  },
+  moveBookmark(url, delta) {
+    load();
+    const i = data.bookmarks.findIndex(x => x.url === url), j = i + delta;
+    if (i < 0 || j < 0 || j >= data.bookmarks.length) return;
+    const [b] = data.bookmarks.splice(i, 1); data.bookmarks.splice(j, 0, b); save();
+  },
+  removeHistory(entries) {        // [{url, time}]
+    load();
+    const kill = new Set(entries.map(e => e.url + '|' + e.time));
+    data.history = data.history.filter(h => !kill.has(h.url + '|' + h.time)); save();
+  },
   addHistory(url, title) {
     load();
     const last = data.history[0];

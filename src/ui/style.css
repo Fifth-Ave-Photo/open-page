@@ -378,3 +378,21 @@ body.panel-full #panelBody { padding: 12px max(28px, calc((100% - 760px) / 2)) 4
 @keyframes abspin { to { transform: rotate(360deg); } }
 .ab-foot { color: var(--muted); font-size: 13px; margin-top: 16px; }
 .ab-foot a { color: var(--accent); }
+
+/* ---- 1.7.7: history & bookmark management ---- */
+#panelBody .day { display: flex; align-items: center; justify-content: space-between; }
+.act.sm { font-size: 11px; padding: 2px 8px; }
+.act.x { width: 28px; padding: 0; text-align: center; }
+.act.danger { color: #ff6b6b; }
+.act:disabled { opacity: .3; cursor: default; }
+.row.hist .act.x { opacity: .45; transition: opacity .15s; }
+.row.hist:hover .act.x { opacity: 1; }
+.bm-tools { display: flex; align-items: center; gap: 10px; padding: 6px 4px 14px; flex-wrap: wrap; }
+.bm-tools .hint { color: var(--muted); font-size: 12px; margin-left: auto; }
+.bm-form { background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px; margin: 6px 0 12px; display: grid; gap: 10px; }
+.bm-form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.bm-form input { height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--field, var(--bg)); color: var(--text); padding: 0 10px; font: inherit; font-size: 14px; outline: none; }
+.bm-form input:focus { border-color: var(--accent); }
+.bm-err { color: #ff6b6b; font-size: 12px; }
+.bm-btns { display: flex; justify-content: flex-end; gap: 8px; }
+#panelClear.danger { color: #ff6b6b; }

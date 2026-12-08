@@ -98,7 +98,7 @@ function renderBookmarks() {
 api.on('tabs', (s) => {
   state = s;
   renderTabs(); renderToolbar(); renderBookmarks();
-  if (panelKind === 'bookmarks') openPanel('bookmarks');
+  if (panelKind === 'bookmarks' && !document.querySelector('#panelBody .bm-form')) renderPanel();
 });
 api.on('downloads', (d) => {
   downloads = d;
@@ -304,8 +304,10 @@ function closeOverlays() {
 }
 $('#panelClose').onclick = () => { if (pageTabKind) api.send('closeTab'); else closeOverlays(); };
 $('#panelSearch').addEventListener('input', renderPanel);
-$('#panelClear').onclick = async () => {
-  if (!confirm('Clear all browsing history?')) return;
+$('#panelClear').onclick = () => {
+  const b = $('#panelClear');
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click again to clear all'; b.classList.add('danger'); setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Clear history'; b.classList.remove('danger'); }, 3000); return; }
+  b.dataset.sure = ''; b.textContent = 'Clear history'; b.classList.remove('danger');
   api.send('clearHistory');
   panelData.history = [];
   renderPanel();
@@ -325,21 +327,33 @@ function renderPanel() {
     for (const h of items) {
       const d = new Date(h.time);
       const day = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-      if (day !== lastDay) { html += `<div class="day">${day}</div>`; lastDay = day; }
-      html += `<div class="row"><span class="time">${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+      if (day !== lastDay) { html += `<div class="day">${day}<button class="act sm" data-delday="${esc(d.toDateString())}">Delete this day</button></div>`; lastDay = day; }
+      html += `<div class="row hist"><span class="time">${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
         <img src="${esc(faviconFor(h.url))}" width="16" height="16">
-        <div class="main" data-open="${esc(h.url)}"><div class="t">${esc(h.title)}</div><div class="u">${esc(h.url)}</div></div></div>`;
+        <div class="main" data-open="${esc(h.url)}"><div class="t">${esc(h.title)}</div><div class="u">${esc(h.url)}</div></div>
+        <button class="act x" title="Remove from history" data-delhist="${esc(h.url)}" data-time="${h.time}">✕</button></div>`;
     }
     body.innerHTML = html;
   }
 
   if (panelKind === 'bookmarks') {
-    const items = (state.bookmarks || []).filter(match);
-    body.innerHTML = items.length ? items.map(b => `<div class="row">
+    const all = state.bookmarks || [], items = all.filter(match);
+    const cur = (state.tabs || []).find(t => t.id === state.activeId);
+    const canAddCur = cur && /^https?:/.test(cur.url || '') && !all.some(b => b.url === cur.url);
+    let html = `<div class="bm-tools"><button class="btn" data-bmadd>+ Add bookmark</button>
+      ${canAddCur ? `<button class="ghost" data-bmcur>Bookmark current page</button>` : ''}
+      <span class="hint">${all.length} bookmark${all.length === 1 ? '' : 's'} · shown on the bookmarks bar in this order</span></div>`;
+    html += items.length ? items.map((b) => {
+      const i = all.indexOf(b);
+      return `<div class="row bm-row" data-url="${esc(b.url)}">
         <img src="${esc(faviconFor(b.url))}" width="16" height="16">
         <div class="main" data-open="${esc(b.url)}"><div class="t">${esc(b.title)}</div><div class="u">${esc(b.url)}</div></div>
-        <button class="act" data-unbookmark="${esc(b.url)}">Remove</button></div>`).join('')
-      : '<div class="empty">No bookmarks yet — press Ctrl+D on any page</div>';
+        <button class="act x" title="Move up" data-bmmove="-1" ${i === 0 || q ? 'disabled' : ''}>↑</button>
+        <button class="act x" title="Move down" data-bmmove="1" ${i === all.length - 1 || q ? 'disabled' : ''}>↓</button>
+        <button class="act" data-bmedit>Edit</button>
+        <button class="act danger" data-unbookmark="${esc(b.url)}">Delete</button></div>`;
+    }).join('') : `<div class="empty">${q ? 'No matching bookmarks' : 'No bookmarks yet. Add one above, or press ' + (api.platform === 'darwin' ? '⌘D' : 'Ctrl+D') + ' on any page.'}</div>`;
+    body.innerHTML = html;
   }
 
   if (panelKind === 'downloads') {
@@ -361,6 +375,27 @@ $('#panelBody').addEventListener('click', (e) => {
   const file = e.target.closest('[data-file]');
   const show = e.target.closest('[data-show]');
   if (un) return api.send('removeBookmark', un.dataset.unbookmark);
+  const dh = e.target.closest('[data-delhist]');
+  if (dh) {
+    api.send('removeHistory', [{ url: dh.dataset.delhist, time: Number(dh.dataset.time) }]);
+    panelData.history = panelData.history.filter(h => !(h.url === dh.dataset.delhist && h.time === Number(dh.dataset.time)));
+    return renderPanel();
+  }
+  const dd = e.target.closest('[data-delday]');
+  if (dd) {
+    const gone = panelData.history.filter(h => new Date(h.time).toDateString() === dd.dataset.delday);
+    api.send('removeHistory', gone.map(h => ({ url: h.url, time: h.time })));
+    panelData.history = panelData.history.filter(h => !gone.includes(h));
+    return renderPanel();
+  }
+  if (e.target.closest('[data-bmadd]')) return bookmarkForm(null);
+  if (e.target.closest('[data-bmcur]')) { const cur = state.tabs.find(t => t.id === state.activeId); return bookmarkForm(null, cur && { url: cur.url, title: cur.title }); }
+  const ed = e.target.closest('[data-bmedit]');
+  if (ed) { const url = ed.closest('[data-url]').dataset.url; return bookmarkForm(url, state.bookmarks.find(b => b.url === url)); }
+  const mv = e.target.closest('[data-bmmove]');
+  if (mv) return api.send('moveBookmark', { url: mv.closest('[data-url]').dataset.url, delta: Number(mv.dataset.bmmove) });
+  if (e.target.closest('[data-bmcancel]')) return renderPanel();
+  if (e.target.closest('[data-bmsave]')) return saveBookmarkForm();
   if (show) return api.send('showDownload', +show.dataset.show);
   if (file) return api.send('openDownload', +file.dataset.file);
   if (open) { const url = open.dataset.open; closeOverlays(); api.send('navigate', url); }
@@ -737,3 +772,30 @@ panelBody.addEventListener('click', async (e) => {
   if (e.target.closest('#abRelaunch') || e.target.closest('#abDownload')) api.installUpdate();
   const ext = e.target.closest('[data-ext]'); if (ext) { e.preventDefault(); api.send('newTab', ext.dataset.ext); }
 });
+
+/* ---------------- bookmark add / edit form ---------------- */
+function bookmarkForm(oldUrl, b) {
+  const body = $('#panelBody');
+  body.querySelector('.bm-form')?.remove();
+  const f = document.createElement('div');
+  f.className = 'bm-form';
+  f.dataset.old = oldUrl || '';
+  f.innerHTML = `<b>${oldUrl ? 'Edit bookmark' : 'Add bookmark'}</b>
+    <label>Name<input class="bm-title" placeholder="My favourite site" value="${esc((b && b.title) || '')}"></label>
+    <label>Address<input class="bm-url" placeholder="example.com" value="${esc((b && b.url) || '')}"></label>
+    <div class="bm-err" hidden>Enter a web address, like example.com</div>
+    <div class="bm-btns"><button class="ghost" data-bmcancel>Cancel</button><button class="btn" data-bmsave>Save</button></div>`;
+  const at = oldUrl ? body.querySelector(`.bm-row[data-url="${CSS.escape(oldUrl)}"]`) : body.querySelector('.bm-tools');
+  (at || body.firstChild) ? (at || body.firstChild).after(f) : body.appendChild(f);
+  (b && b.url ? f.querySelector('.bm-title') : f.querySelector('.bm-url')).focus();
+  f.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBookmarkForm(); if (e.key === 'Escape') { e.stopPropagation(); renderPanel(); } });
+}
+function saveBookmarkForm() {
+  const f = $('#panelBody .bm-form'); if (!f) return;
+  const url = f.querySelector('.bm-url').value.trim(), title = f.querySelector('.bm-title').value.trim();
+  if (!url || /\s/.test(url) || !/[.:]/.test(url)) { f.querySelector('.bm-err').hidden = false; f.querySelector('.bm-url').focus(); return; }
+  if (f.dataset.old) api.send('updateBookmark', { oldUrl: f.dataset.old, url, title });
+  else api.send('addBookmark', { url, title });
+  f.remove();
+  toast(f.dataset.old ? 'Bookmark saved' : 'Bookmark added');
+}
