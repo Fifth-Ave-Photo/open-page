@@ -396,3 +396,5 @@ body.panel-full #panelBody { padding: 12px max(28px, calc((100% - 760px) / 2)) 4
 .bm-err { color: #ff6b6b; font-size: 12px; }
 .bm-btns { display: flex; justify-content: flex-end; gap: 8px; }
 #panelClear.danger { color: #ff6b6b; }
+.set-upd { padding: 16px 18px; }
+.set-upd a { color: var(--accent); }

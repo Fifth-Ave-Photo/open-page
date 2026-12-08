@@ -304,7 +304,7 @@ async function openPanel(kind) {
   api.send('panel', true);
   if (kind === 'extensions') { extList = await api.getExtensions(); return renderExtensions(); }
   if (kind === 'about') { settingsMeta = await api.getSettings(); renderAbout(); aboutAutoCheck(); return; }
-  if (kind === 'settings') { settingsMeta = await api.getSettings(); applySettings(settingsMeta.settings); return; }
+  if (kind === 'settings') { settingsMeta = await api.getSettings(); applySettings(settingsMeta.settings); aboutAutoCheck(); return; }
   panelData = await api.getData();
   renderPanel();
 }
@@ -451,6 +451,12 @@ function renderSettings() {
     : 'Uses native macOS window blur, so your desktop shows through.';
 
   body.innerHTML = `<div class="settings">
+    <h3 id="secUpdates">Updates</h3>
+    <div class="card ab-card set-upd">
+      ${updateStatusHTML(settingsMeta.update || {})}
+      <div class="ab-sub" style="margin:10px 0 0 42px">Open Page ${esc(info.version || '')} · updates download in the background, then you click Relaunch. <a href="#" data-open-about>About Open Page</a></div>
+    </div>
+
     <h3>Appearance</h3>
     <div class="card">
       <div class="set col"><div class="lbl"><b>Theme</b></div>
@@ -747,10 +753,7 @@ function aboutAutoCheck() {
   aboutChecked = Date.now();
   api.checkUpdates();
 }
-function renderAbout() {
-  if (panelKind !== 'about' || !settingsMeta) return;
-  const u = settingsMeta.update || {}, info = settingsMeta.info || {};
-  const arch = info.arch === 'arm64' ? (info.platform === 'darwin' ? 'Apple silicon' : 'arm64') : '64-bit';
+function updateStatusHTML(u) {
   let icon = '', line = esc(u.message || ''), sub = '', btn = '';
   switch (u.status) {
     case 'checking': icon = '<span class="ab-spin"></span>'; line = 'Checking for updates…'; break;
@@ -768,20 +771,24 @@ function renderAbout() {
     case 'dev': case 'not-configured': icon = '<span class="ab-err">i</span>'; break;
     default: icon = '<span class="ab-spin"></span>'; line = 'Checking for updates…';
   }
+  return `<div class="ab-status">${icon}<div class="ab-text"><b>${line}</b>${sub ? `<div class="ab-sub">${sub}</div>` : ''}</div>${btn}</div>`;
+}
+function renderAbout() {
+  if (panelKind !== 'about' || !settingsMeta) return;
+  const u = settingsMeta.update || {}, info = settingsMeta.info || {};
+  const arch = info.arch === 'arm64' ? (info.platform === 'darwin' ? 'Apple silicon' : 'arm64') : '64-bit';
   panelBody.innerHTML = `<div class="about">
     <div class="ab-head"><img src="openpage://pages/logo.png" alt=""><div><h1>Open Page</h1>
       <p>Version ${esc(info.version || '')} (${arch}) · Chromium ${esc(info.chromium || '')}</p></div></div>
-    <div class="ab-card">
-      <div class="ab-status">${icon}<div class="ab-text"><b>${line}</b>${sub ? `<div class="ab-sub">${sub}</div>` : ''}</div>${btn}</div>
-    </div>
+    <div class="ab-card">${updateStatusHTML(u)}</div>
     <p class="ab-foot">Open Page checks for updates automatically and installs them in the background.
       <a href="#" data-ext="https://openpagebrowser.com/">openpagebrowser.com</a></p>
   </div>`;
 }
 panelBody.addEventListener('click', async (e) => {
   if (e.target.closest('[data-open-about]')) { api.send('openPage', 'about'); return; }
-  if (panelKind !== 'about') return;
-  if (e.target.closest('#abCheck')) { aboutChecked = Date.now(); settingsMeta.update = { ...settingsMeta.update, status: 'checking' }; renderAbout(); api.checkUpdates(); }
+  if (panelKind !== 'about' && panelKind !== 'settings') return;
+  if (e.target.closest('#abCheck')) { aboutChecked = Date.now(); settingsMeta.update = { ...settingsMeta.update, status: 'checking' }; panelKind === 'about' ? renderAbout() : renderSettings(); api.checkUpdates(); }
   if (e.target.closest('#abRelaunch') || e.target.closest('#abDownload')) api.installUpdate();
   const ext = e.target.closest('[data-ext]'); if (ext) { e.preventDefault(); api.send('newTab', ext.dataset.ext); }
 });
