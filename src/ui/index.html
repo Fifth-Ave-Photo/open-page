@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: crx:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Open Page</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="chrome">
+    <div id="tabstrip">
+      <div id="tabs"></div>
+      <button id="newtab" class="icon" title="New tab (Ctrl+T)">+</button>
+    </div>
+
+    <div id="toolbar">
+      <button id="back" class="icon" title="Back (Alt+←)">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="forward" class="icon" title="Forward (Alt+→)">
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button id="reload" class="icon" title="Reload (Ctrl+R)">
+        <svg id="ico-reload" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
+        <svg id="ico-stop" viewBox="0 0 24 24" hidden><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="home" class="icon" title="Home">
+        <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/></svg></button>
+
+      <form id="addressForm">
+        <span id="lock" title="Connection"></span>
+        <input id="address" spellcheck="false" autocomplete="off" placeholder="Search DuckDuckGo or type a URL">
+        <button type="button" id="star" class="icon small" title="Bookmark this page (Ctrl+D)">
+          <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>
+      </form>
+
+      <browser-action-list id="extActions" partition="openpage-tabs" alignment="bottom left"></browser-action-list>
+      <button id="shield" class="icon" title="Page Shield: ad & tracker blocking">
+        <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg>
+        <span id="blocked"></span></button>
+      <button id="dlBtn" class="icon" title="Downloads">
+        <svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></svg>
+        <span id="dlDot" hidden></span></button>
+      <button id="updPill" class="upd-pill" hidden>Update</button>
+      <button id="menuBtn" class="icon" title="Menu">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="updDot" hidden></span></button>
+    </div>
+
+    <div id="bookmarksBar"></div>
+  </div>
+
+  <aside id="sidebar" aria-label="Tabs">
+    <div class="sb-head">
+      <button id="sbNew" class="sb-new" title="New tab (Ctrl+T)"><span class="plus">+</span><span class="lbl">New tab</span></button>
+      <button id="sbCollapse" class="icon small" title="Collapse tabs (Ctrl+Shift+E)">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    </div>
+    <div id="vtabs"></div>
+  </aside>
+
+  <div id="findBar" hidden>
+    <input id="findInput" placeholder="Find in page">
+    <button id="findClose" class="icon small">✕</button>
+  </div>
+
+  <div id="menu" hidden>
+    <button id="menuUpdate" class="menu-update" hidden></button>
+    <button data-act="newTab">New tab <kbd>Ctrl+T</kbd></button>
+    <button data-act="newWindow">New window <kbd>Ctrl+N</kbd></button>
+    <button data-act="newPrivateWindow">New private window <kbd>Ctrl+Shift+N</kbd></button>
+    <button data-act="reopenClosed">Reopen closed tab <kbd>Ctrl+Shift+T</kbd></button>
+    <hr>
+    <button data-panel="history">History</button>
+    <button data-panel="bookmarks">Bookmarks</button>
+    <button data-panel="downloads">Downloads</button>
+    <button data-panel="extensions">Extensions</button>
+    <button data-act="webStore">Chrome Web Store</button>
+    <hr>
+    <button data-act="find">Find in page <kbd>Ctrl+F</kbd></button>
+    <button data-act="print">Print… <kbd>Ctrl+P</kbd></button>
+    <button data-act="savePage">Save page as… <kbd>Ctrl+S</kbd></button>
+    <button data-act="zoomIn">Zoom in <kbd>Ctrl +</kbd></button>
+    <button data-act="zoomOut">Zoom out <kbd>Ctrl −</kbd></button>
+    <button data-act="devtools">Developer tools <kbd>F12</kbd></button>
+    <hr>
+    <button data-panel="settings">Settings <kbd>Ctrl+,</kbd></button>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="panel-head">
+      <h2 id="panelTitle"></h2>
+      <input id="panelSearch" placeholder="Search">
+      <button id="panelClear" class="ghost" hidden>Clear history</button>
+      <button id="panelClose" class="icon" title="Close">✕</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+
+  <script src="ui.js"></script>
+</body>
+</html>

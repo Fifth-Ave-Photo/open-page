@@ -1,0 +1,152 @@
+{
+  "name": "open-page-browser",
+  "productName": "Open Page",
+  "version": "1.7.4",
+  "description": "A fast, private Chromium browser with built-in ad and tracker blocking.",
+  "author": {
+    "name": "Ben",
+    "email": "ben@openpage.app"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "npm run build:preload && electron-builder",
+    "dist:win": "npm run build:preload && electron-builder --win",
+    "dist:mac": "npm run build:preload && electron-builder --mac",
+    "dist:linux": "npm run build:preload && electron-builder --linux",
+    "dist:mac:release": "npm run build:preload && CASTLABS_VMP=1 electron-builder --mac -c.mac.identity=\"$MAC_SIGN_IDENTITY\"",
+    "dist:win:release": "npm run build:preload && electron-builder --win",
+    "build:preload": "esbuild src/preload.src.js --bundle --platform=node --format=cjs --external:electron --outfile=src/preload.js --log-level=warning",
+    "prestart": "npm run build:preload",
+    "build:filters": "node scripts/build-filters.js"
+  },
+  "build": {
+    "appId": "com.openpage.browser",
+    "productName": "Open Page",
+    "files": [
+      "src/**/*",
+      "!src/preload.src.js",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Open Page",
+      "artifactName": "OpenPage-${version}-Setup.${ext}",
+      "include": "build/installer.nsh",
+      "perMachine": false
+    },
+    "portable": {
+      "artifactName": "OpenPage-${version}-portable.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Websites you allow can use your camera, for example for video calls.",
+        "NSMicrophoneUsageDescription": "Websites you allow can use your microphone, for example for video calls.",
+        "NSLocationUsageDescription": "Websites you allow can see your location, for example for maps.",
+        "NSLocationWhenInUseUsageDescription": "Websites you allow can see your location, for example for maps.",
+        "LSApplicationCategoryType": "public.app-category.productivity"
+      }
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon-linux.png",
+      "category": "Network",
+      "maintainer": "Ben <ben@openpage.app>",
+      "synopsis": "Fast, private Chromium browser with built-in ad blocking",
+      "mimeTypes": [
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+        "text/html"
+      ]
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://openpagebrowser.com/updates/"
+      }
+    ],
+    "artifactName": "OpenPage-${version}-${os}-${arch}.${ext}",
+    "afterPack": "build/afterPack.js",
+    "electronVersion": "39.8.10+wvcus",
+    "electronDownload": {
+      "mirror": "https://github.com/castlabs/electron-releases/releases/download/v"
+    },
+    "afterSign": "build/afterSign.js",
+    "protocols": [
+      {
+        "name": "Web page",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "html",
+        "name": "HTML Document",
+        "role": "Viewer"
+      },
+      {
+        "ext": "htm",
+        "name": "HTML Document",
+        "role": "Viewer"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.1.3",
+    "@electron/notarize": "^2.5.0",
+    "electron": "github:castlabs/electron-releases#v39.8.10+wvcus",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.2",
+    "pe-library": "^1.0.1",
+    "resedit": "^2.0.3"
+  },
+  "homepage": "https://openpagebrowser.com/",
+  "dependencies": {
+    "@ghostery/adblocker": "^2.20.3",
+    "electron-chrome-extensions": "^4.10.0",
+    "electron-chrome-web-store": "^0.13.0",
+    "electron-updater": "^6.8.11"
+  },
+  "updateFeed": "https://openpagebrowser.com/updates/",
+  "downloadPage": "https://openpagebrowser.com/"
+}

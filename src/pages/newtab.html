@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data:; form-action https:">
+<title>New Tab</title>
+<style>
+  :root { --accent: #f5b942; --text: #e8eaef; --muted: #9aa1ae; --field: #121418; --line: #2f333d;
+    --bg: radial-gradient(1200px 600px at 50% -10%, #2a2416 0%, #16181d 60%); }
+  body.accent-blue { --accent: #4c8dff; } body.accent-purple { --accent: #a07bff; }
+  body.accent-green { --accent: #3ecf8e; } body.accent-pink { --accent: #ff6fae; }
+  body.light { --text: #1b1d22; --muted: #5d6370; --field: #fff; --line: #d3d7de;
+    --bg: radial-gradient(1200px 600px at 50% -10%, #fff4dc 0%, #eef0f3 60%); }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+    background: var(--bg); color: var(--text); font: 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .logo { display: flex; align-items: center; gap: 14px; font-size: 40px; font-weight: 700; letter-spacing: -.02em; }
+  .mark { width: 56px; height: 56px; filter: drop-shadow(0 0 22px rgba(245,185,66,.45)); }
+  form { width: min(620px, 86vw); }
+  input { width: 100%; height: 52px; padding: 0 22px; border-radius: 26px; border: 1px solid var(--line);
+    background: var(--field); color: var(--text); font-size: 17px; outline: none; box-sizing: border-box; }
+  input::placeholder { color: var(--muted); }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+  p { color: var(--muted); margin: 0; font-size: 13px; }
+
+  /* ---- Liquid Glass: the page is see-through; the window's blur shows behind it ---- */
+  body.glass { --bg: transparent; --text: #fff; --muted: rgba(255,255,255,.7); }
+  body.glass.frosted { --text: #12141a; --muted: rgba(0,0,0,.55); }
+  body.glass.no-vibrancy { --bg: radial-gradient(1200px 700px at 10% -10%, #6a4dd8 0%, transparent 60%),
+    radial-gradient(900px 600px at 110% 10%, #1fa3b8 0%, transparent 55%), linear-gradient(160deg, #1d2340, #2b1838); }
+  body.glass.frosted.no-vibrancy { --bg: radial-gradient(1200px 700px at 10% -10%, #c9b8ff 0%, transparent 60%),
+    radial-gradient(900px 600px at 110% 10%, #9fe3ee 0%, transparent 55%), linear-gradient(160deg, #e9ecf8, #f3e6f3); }
+  body.glass input {
+    height: 58px; border-radius: 29px; border: 1px solid rgba(255,255,255,.35);
+    background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.06));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 6px rgba(0,0,0,.12), 0 12px 40px rgba(0,0,0,.22);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+  body.glass.frosted input { background: linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.55)); }
+  body.glass input:focus { border-color: color-mix(in srgb, var(--accent) 70%, white);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent), 0 12px 40px rgba(0,0,0,.22); }
+  body.glass .logo { text-shadow: 0 2px 20px rgba(0,0,0,.25); }
+</style>
+</head>
+<body>
+  <div class="logo"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M32 16C25 11 15 10 6 12v38c9-2 19-1 26 4z" fill="#f5b942"/>
+    <path d="M32 16c7-5 17-6 26-4v38c-9-2-19-1-26 4z" fill="#ffd98a"/>
+    <path d="M32 16v38" stroke="#16181d" stroke-width="2.5"/></svg>Open Page</div>
+  <form id="f" action="https://duckduckgo.com/" method="get">
+    <input id="q" name="q" placeholder="Search privately with DuckDuckGo" autofocus autocomplete="off">
+  </form>
+  <p>Page Shield blocks ads &amp; trackers automatically.</p>
+  <script src="newtab.js"></script>
+</body>
+</html>

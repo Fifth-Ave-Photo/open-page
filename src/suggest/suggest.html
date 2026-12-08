@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src https: data:">
+<style>
+  :root { --bg: #1f2229; --text: #e8eaef; --muted: #9aa1ae; --hl: #2f3440; --line: #2f333d; --accent: #f5b942; }
+  body.light { --bg: #ffffff; --text: #1b1d22; --muted: #5d6370; --hl: #eef0f4; --line: #d3d7de; }
+  body.glass { --bg: rgba(30,32,44,.92); --text: #fff; --muted: rgba(255,255,255,.65); --hl: rgba(255,255,255,.14); --line: rgba(255,255,255,.22); }
+  body.glass.frosted { --bg: rgba(250,250,252,.95); --text: #12141a; --muted: rgba(0,0,0,.55); --hl: rgba(0,0,0,.07); --line: rgba(0,0,0,.12); }
+  body.accent-blue { --accent: #4c8dff; } body.accent-purple { --accent: #a07bff; } body.accent-green { --accent: #3ecf8e; } body.accent-pink { --accent: #ff6fae; }
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; }
+  #box { margin: 0 0 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.35); padding: 4px; }
+  body.glass #box { border-radius: 18px; box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 14px 40px rgba(0,0,0,.35); }
+  .it { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; cursor: default; }
+  body.glass .it { border-radius: 13px; }
+  .it.sel { background: var(--hl); }
+  .ic { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--muted); }
+  .ic img { width: 16px; height: 16px; border-radius: 3px; }
+  .ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .u { color: var(--muted); margin-left: 8px; }
+  .tag { color: var(--accent); font-size: 11px; font-weight: 600; flex: none; }
+</style>
+</head>
+<body>
+  <div id="box"></div>
+  <script src="suggest.js"></script>
+</body>
+</html>

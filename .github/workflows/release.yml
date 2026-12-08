@@ -1,0 +1,89 @@
+# Builds Open Page for Windows, macOS and Linux on GitHub's own machines,
+# then uploads the installers + update files (latest*.yml) to your update server.
+# Start it from the Actions tab ("Run workflow") or by pushing a tag like v1.7.0.
+#
+# Repository secrets used (Settings → Secrets and variables → Actions):
+#   UPDATE_FEED          e.g. https://openpage.app/updates/   (required)
+#   SFTP_HOST / SFTP_PORT / SFTP_USER / SFTP_PASSWORD / SFTP_PATH   (optional: auto-upload to Hostinger)
+#   APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID / CSC_LINK / CSC_KEY_PASSWORD (optional: signed Mac builds)
+name: release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --win nsis zip --x64
+          - os: macos-latest
+            args: --mac zip dmg --x64 --arm64
+          - os: ubuntu-latest
+            args: --linux AppImage deb --x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+      - run: npm run build:preload
+      - name: Build
+        shell: bash
+        env:
+          OPENPAGE_UPDATE_FEED: ${{ secrets.UPDATE_FEED }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          test -n "$OPENPAGE_UPDATE_FEED" || { echo "Set the UPDATE_FEED secret first"; exit 1; }
+          node -e "
+            const fs=require('fs'),p=JSON.parse(fs.readFileSync('package.json','utf8'));
+            p.updateFeed=process.env.OPENPAGE_UPDATE_FEED;
+            // Signed Mac build: use the Developer ID certificate (not ad-hoc) and turn on full in-place Mac updates.
+            if (process.platform==='darwin' && process.env.CSC_LINK) { delete p.build.mac.identity; p.macAutoUpdate=true; }
+            fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          EXTRA=""
+          if [ "$RUNNER_OS" = "macOS" ]; then EXTRA="-c.mac.notarize=false"; fi   # notarized by build/afterSign.js
+          npx electron-builder ${{ matrix.args }} $EXTRA -c.publish.provider=generic -c.publish.url="$OPENPAGE_UPDATE_FEED"
+      - name: Check Mac signature
+        if: runner.os == 'macOS'
+        run: |
+          for a in dist/mac*/"Open Page.app"; do codesign -dv --verbose=2 "$a" 2>&1 | grep -E "Authority|TeamIdentifier" || true; spctl -a -vv "$a" || true; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openpage-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.blockmap
+            dist/latest*.yml
+
+  upload:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      SFTP_HOST: ${{ secrets.SFTP_HOST }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: release, merge-multiple: true }
+      - run: ls -la release
+      - name: Upload to update server
+        if: env.SFTP_HOST != ''
+        env:
+          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          sudo apt-get install -y sshpass lftp >/dev/null
+          # The yml files go last, so nobody is offered an update before its installer is online.
+          lftp -u "${{ secrets.SFTP_USER }},$SSHPASS" -p "${{ secrets.SFTP_PORT || 65002 }}" "sftp://${{ secrets.SFTP_HOST }}" -e "
+            set sftp:auto-confirm yes; mkdir -p ${{ secrets.SFTP_PATH }}; cd ${{ secrets.SFTP_PATH }};
+            mput -O . release/*.exe release/*.zip release/*.dmg release/*.AppImage release/*.deb release/*.blockmap;
+            mput -O . release/latest*.yml; bye"

@@ -1,0 +1,124 @@
+// Tiny JSON store for bookmarks, history and settings (saved in the app's user-data folder).
+const { app } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const FILE = () => path.join(app.getPath('userData'), 'openpage-data.json');
+const DEFAULTS = {
+  bookmarks: [
+    { title: 'DuckDuckGo', url: 'https://duckduckgo.com/' },
+    { title: 'Wikipedia', url: 'https://www.wikipedia.org/' }
+  ],
+  history: [],
+  session: [],
+  permissions: {},            // { "https://site": { camera: "allow", geolocation: "block", ... } }
+  settings: {
+    // appearance
+    theme: 'dark',            // dark | light | glass | system
+    glassStyle: 'clear',      // clear | frosted | tinted   (Liquid Glass only)
+    accent: 'amber',          // amber | blue | purple | green | pink
+    showBookmarks: true,
+    tabLayout: 'top',              // top | left | right
+    verticalTabsWidth: 240,        // 200 | 240 | 300
+    verticalTabsCollapsed: false,
+    // search & start
+    search: 'duckduckgo',
+    homepage: '',             // empty = Open Page start page
+    newTabPage: 'start',
+    hideGoogleSidebar: true,  // hide the narrow sidebar on google.com's homepage      // start | blank | home   (what + / Cmd+T open)
+    startup: 'newtab',        // newtab | restore
+    // privacy
+    adblock: true,
+    blockThirdPartyCookies: false,
+    gpc: true,
+    // downloads & pages
+    downloadDir: '',          // empty = system Downloads folder
+    askDownload: false,
+    defaultZoom: 100,
+    // added in 1.3
+    httpsOnly: true,
+    spellcheck: true,
+    restoreClosedTabs: true,
+    // added in 1.5
+    safeBrowsing: true,
+    downloadProtection: true,
+    preload: true,
+    memorySaver: 30,           // minutes before an unused background tab sleeps (0 = never)
+    secureDns: 'automatic'     // off | automatic | cloudflare | google | quad9
+  }
+};
+
+let data = null;
+let timer = null;
+
+function load() {
+  if (data) return data;
+  try {
+    data = { ...structuredClone(DEFAULTS), ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) };
+    data.settings = { ...DEFAULTS.settings, ...(data.settings || {}) };
+    data.permissions = data.permissions || {};
+  } catch {
+    data = structuredClone(DEFAULTS);
+  }
+  return data;
+}
+
+function save() {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    try { fs.writeFileSync(FILE(), JSON.stringify(data, null, 2)); } catch (e) { console.error(e); }
+  }, 300);
+}
+
+module.exports = {
+  get: () => load(),
+  setting(key, value) {
+    load();
+    if (value === undefined) return data.settings[key];
+    data.settings[key] = value; save();
+  },
+  isBookmarked: (url) => load().bookmarks.some(b => b.url === url),
+  toggleBookmark(url, title) {
+    load();
+    const i = data.bookmarks.findIndex(b => b.url === url);
+    if (i >= 0) data.bookmarks.splice(i, 1);
+    else data.bookmarks.push({ url, title: title || url });
+    save();
+  },
+  removeBookmark(url) {
+    load(); data.bookmarks = data.bookmarks.filter(b => b.url !== url); save();
+  },
+  addHistory(url, title) {
+    load();
+    const last = data.history[0];
+    if (last && last.url === url) { last.time = Date.now(); if (title) last.title = title; }
+    else data.history.unshift({ url, title: title || url, time: Date.now() });
+    if (data.history.length > 2000) data.history.length = 2000;
+    save();
+  },
+  updateHistoryTitle(url, title) {
+    load();
+    const e = data.history.find(h => h.url === url);
+    if (e) { e.title = title; save(); }
+  },
+  clearHistory() { load(); data.history = []; save(); },
+  getPermission(origin, key) { load(); return (data.permissions[origin] || {})[key]; },
+  setPermission(origin, key, value) {
+    load();
+    data.permissions[origin] = { ...(data.permissions[origin] || {}), [key]: value };
+    save();
+  },
+  removePermission(origin, key) {
+    load();
+    if (!data.permissions[origin]) return;
+    if (key) delete data.permissions[origin][key]; else delete data.permissions[origin];
+    if (data.permissions[origin] && !Object.keys(data.permissions[origin]).length) delete data.permissions[origin];
+    save();
+  },
+  setSession(urls) {
+    load();
+    if (JSON.stringify(data.session) === JSON.stringify(urls)) return;
+    data.session = urls; save();
+  },
+  flush() { if (data) { clearTimeout(timer); try { fs.writeFileSync(FILE(), JSON.stringify(data, null, 2)); } catch {} } }
+};

@@ -1,0 +1,1266 @@
+const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, shell, dialog, nativeTheme, components, protocol, net } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+const shield = require('./shield');
+const store = require('./store');
+const permissions = require('./permissions');
+const contextMenu = require('./contextmenu');
+const updater = require('./updater');
+const { ElectronChromeExtensions, setSessionPartitionResolver } = require('electron-chrome-extensions');
+const webStore = require('electron-chrome-web-store');
+
+// Every renderer runs sandboxed. (--no-sandbox is only used by the automated tests, which run as root.)
+if (!process.argv.includes('--no-sandbox')) app.enableSandbox();
+
+const TOOLBAR_HEIGHT = 80;               // tab strip (38) + toolbar (42) — must match ui/style.css
+const TOOLBAR_ONLY_HEIGHT = 42;          // toolbar alone, when tabs are in a side bar
+const SIDEBAR_COLLAPSED = 52;            // vertical tab bar showing icons only
+const BOOKMARKS_HEIGHT = 28;             // bookmarks bar / find bar row
+// Open Page's own pages are served from openpage:// (not file://) so extensions and web pages can't touch them.
+const APP_SCHEME = 'openpage';
+const NEWTAB_BASE = 'openpage://pages/newtab.html';
+const ERROR_PAGE = 'openpage://pages/error.html';
+const APP_ROOTS = { ui: 'ui', pages: 'pages', suggest: 'suggest' };
+protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+function registerAppProtocol(ses) {
+  if (ses.protocol.isProtocolHandled(APP_SCHEME)) return;
+  ses.protocol.handle(APP_SCHEME, (req) => {
+    let u; try { u = new URL(req.url); } catch { return new Response('Bad request', { status: 400 }); }
+    if (u.hostname === 'pages' && u.pathname === '/bypass') {
+      const target = u.searchParams.get('u') || '';
+      try { const t = new URL(target); if (!/^https?:$/.test(t.protocol)) throw 0; safeBypass.add(t.hostname); }
+      catch { return new Response('Bad request', { status: 400 }); }
+      return new Response(null, { status: 302, headers: { Location: target } });
+    }
+    const dir = APP_ROOTS[u.hostname];
+    if (!dir) return new Response('Not found', { status: 404 });
+    const base = path.join(__dirname, dir);
+    const file = path.normalize(path.join(base, decodeURIComponent(u.pathname)));
+    if (!file.startsWith(base + path.sep)) return new Response('Forbidden', { status: 403 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+}
+const ICON = path.join(__dirname, '..', 'assets', 'icon-full.png');   // window/taskbar icon on Windows & Linux
+const IS_MAC = process.platform === 'darwin';
+const IS_WIN = process.platform === 'win32';
+
+const SEARCH_ENGINES = {
+  duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
+  google: { name: 'Google', url: 'https://www.google.com/search?q=' },
+  bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
+  brave: { name: 'Brave Search', url: 'https://search.brave.com/search?q=' },
+  startpage: { name: 'Startpage', url: 'https://www.startpage.com/do/search?q=' },
+  ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=' }
+};
+
+const windows = new Map();               // BrowserWindow.id -> window state
+const wcIndex = new Map();               // webContents.id -> { state, tab }
+const configured = new WeakSet();
+const downloads = [];
+const closedTabs = [];                   // recently closed (normal windows only) for Reopen Closed Tab
+const httpsUpgraded = new Set();         // https URLs we upgraded from http (HTTPS-Only mode)
+const httpAllowed = new Set();           // hosts that failed over https and fell back to http
+const pendingUrls = [];                  // links opened from other apps before we were ready
+let tabSeq = 0, privateSeq = 0, dlSeq = 0;
+let widevine = 'Starting…';
+let ready = false;
+let extensions = null;                   // Chrome extension APIs (normal windows / default session)
+const WEB_STORE = 'https://chromewebstore.google.com/';
+// The browser's own UI lives in a separate session from web pages, so extensions never see or touch it.
+const UI_PARTITION = 'persist:openpage-ui';
+const TABS_PARTITION_NAME = 'openpage-tabs';   // how the extensions toolbar refers to the web-page session
+const uiSession = () => session.fromPartition(UI_PARTITION);
+
+// Present a plain Chrome user agent. Some sites (Google sign-in, the Chrome Web Store) refuse
+// or degrade for browsers that announce themselves as "Electron".
+app.userAgentFallback = app.userAgentFallback
+  .replace(/\s(Electron|open-page-browser|Open ?Page|OpenPage)\/\S+/gi, '')
+  .replace(/Chrome\/(\d+)\.[\d.]+/, 'Chrome/$1.0.0.0');
+
+app.setName('Open Page');
+
+/* ---------------- speed: cache & networking ---------------- */
+app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));   // 512 MB page cache
+app.commandLine.appendSwitch('enable-features', 'ParallelDownloading');      // faster large downloads
+const safeBypass = new Set();            // hosts the user chose to visit despite a Safe Browsing warning
+const WARNING_PAGE = 'openpage://pages/warning.html';
+const DANGEROUS_EXT = /\.(exe|msi|msix|bat|cmd|com|scr|pif|vbs|vbe|js|jse|wsf|ps1|hta|cpl|jar|dmg|pkg|mpkg|app|command|sh|apk|appimage|deb|rpm|iso|img|reg|lnk|dll)$/i;
+const DNS_PROVIDERS = {
+  cloudflare: 'https://chrome.cloudflare-dns.com/dns-query',
+  google: 'https://dns.google/dns-query{?dns}',
+  quad9: 'https://dns.quad9.net/dns-query'
+};
+function applySecureDns() {
+  const mode = S('secureDns') || 'automatic';
+  try {
+    if (mode === 'off') app.configureHostResolver({ secureDnsMode: 'off' });
+    else if (mode === 'automatic') app.configureHostResolver({ secureDnsMode: 'automatic' });
+    else app.configureHostResolver({ secureDnsMode: 'secure', secureDnsServers: [DNS_PROVIDERS[mode]] });
+  } catch (e) { console.error('Secure DNS:', e.message); }
+}
+function preconnect(ses, url) {
+  if (!S('preload')) return;
+  try { const u = new URL(url); if (/^https?:$/.test(u.protocol)) ses.preconnect({ url: u.origin, numSockets: 1 }); } catch {}
+}
+
+/* ---------------- settings helpers ---------------- */
+const S = (k) => store.setting(k);
+const engine = () => SEARCH_ENGINES[S('search')] || SEARCH_ENGINES.duckduckgo;
+const searchUrl = (text) => engine().url + encodeURIComponent(text);
+function effectiveTheme() {
+  const t = S('theme');
+  if (t === 'system') return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  return t;
+}
+function newtabUrl() {
+  const q = new URLSearchParams({ engine: S('search'), theme: effectiveTheme(), glass: S('glassStyle'), accent: S('accent') });
+  return `${NEWTAB_BASE}?${q}`;
+}
+const BLANK_BASE = 'openpage://pages/blank.html';
+const isNewtab = (u) => !!u && (u.startsWith(NEWTAB_BASE) || u.startsWith(BLANK_BASE)) && !pageKindOf(u);
+// Full-page browser screens (Settings, History…) are tabs: an empty page underneath, drawn by the UI on top.
+const PAGE_KINDS = { settings: 'Settings', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', extensions: 'Extensions' };
+function pageKindOf(u) {
+  if (!u || !u.startsWith(BLANK_BASE)) return null;
+  try { const k = new URL(u).searchParams.get('page'); return PAGE_KINDS[k] ? k : null; } catch { return null; }
+}
+function openPageTab(state, kind) {
+  if (!PAGE_KINDS[kind]) return;
+  const existing = state.tabs.find(t => pageKindOf(t.url) === kind);
+  if (existing) return activateTab(state, existing.id);
+  const t = activeTab(state);
+  const replace = t && isNewtab(t.url) && !t.loading;          // reuse an empty new tab, like Chrome
+  const url = `${BLANK_BASE}?page=${kind}&theme=${effectiveTheme()}`;
+  if (replace) { t.url = url; t.title = PAGE_KINDS[kind]; t.view.webContents.loadURL(url); layout(state); sync(state); return; }
+  const nt = createTab(state, url, { index: t ? state.tabs.indexOf(t) + 1 : undefined });
+  nt.title = PAGE_KINDS[kind]; sync(state);
+}
+// Home page: Home button and app startup. New-tab page: + button, Cmd/Ctrl+T, new windows.
+const homeUrl = () => (S('homepage') || '').trim() || newtabUrl();
+function newTabPageUrl() {
+  const mode = S('newTabPage') || 'start';
+  if (mode === 'blank') return `${BLANK_BASE}?theme=${effectiveTheme()}`;
+  if (mode === 'home') return homeUrl();
+  return newtabUrl();
+}
+const themeClass = () => {
+  const t = effectiveTheme();
+  return [t === 'glass' ? 'glass' : t, t === 'glass' ? S('glassStyle') : '', 'accent-' + S('accent')].filter(Boolean).join(' ');
+};
+function isDefaultBrowser() {
+  try { return app.isDefaultProtocolClient('https') && app.isDefaultProtocolClient('http'); } catch { return false; }
+}
+function uiSettings() {
+  return {
+    ...store.get().settings,
+    effectiveTheme: effectiveTheme(),
+    vibrancy: effectiveTheme() === 'glass' && (IS_MAC || IS_WIN),
+    platform: process.platform
+  };
+}
+
+/* ---------------- sessions: blocking, HTTPS-only, privacy headers, permissions, downloads ---------------- */
+const siteOf = (host) => host.split('.').slice(-2).join('.');
+const isLocalHost = (h) => !h.includes('.') || /(^localhost$|\.localhost$|\.local$|\.test$|\.internal$|\.lan$)/i.test(h) ||
+  /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.startsWith('[');
+function isThirdParty(d) {
+  if (d.resourceType === 'mainFrame') return false;
+  const hit = wcIndex.get(d.webContentsId);
+  if (!hit || isNewtab(hit.tab.url)) return false;
+  try { return siteOf(new URL(d.url).hostname) !== siteOf(new URL(hit.tab.url).hostname); } catch { return false; }
+}
+
+function setupSession(ses, isPrivate) {
+  registerAppProtocol(ses);
+  if (configured.has(ses)) return;
+  configured.add(ses);
+  const filter = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] };
+
+  ses.webRequest.onBeforeRequest(filter, (d, cb) => {
+    // Safe Browsing: stop known phishing / malware pages before they load.
+    if (d.resourceType === 'mainFrame' && S('safeBrowsing')) {
+      let host = '';
+      try { host = new URL(d.url).hostname; } catch {}
+      if (host && !safeBypass.has(host) && shield.isDangerous(d.url)) {
+        const hit = wcIndex.get(d.webContentsId);
+        cb({ cancel: true });
+        if (hit && hit.tab.view) setImmediate(() => hit.tab.view && hit.tab.view.webContents.loadURL(`${WARNING_PAGE}?u=${encodeURIComponent(d.url)}`).catch(() => {}));
+        return;
+      }
+    }
+    // HTTPS-Only: upgrade top-level http:// navigations; fall back automatically if the site has no https.
+    if (d.resourceType === 'mainFrame' && S('httpsOnly') && d.url.startsWith('http://') && d.method === 'GET') {
+      try {
+        const u = new URL(d.url);
+        if (!isLocalHost(u.hostname) && !httpAllowed.has(u.hostname)) {
+          u.protocol = 'https:';
+          if (u.port === '80') u.port = '';
+          httpsUpgraded.add(u.href);
+          // If the secure version doesn't answer quickly, fall back like Chrome's HTTPS-First mode.
+          const hit = wcIndex.get(d.webContentsId);
+          if (hit) {
+            clearTimeout(hit.tab.upgradeTimer);
+            const httpsUrl = u.href;
+            hit.tab.upgradeTimer = setTimeout(() => fallbackToHttp(hit.tab, httpsUrl), 5000);
+          }
+          return cb({ redirectURL: u.href });
+        }
+      } catch {}
+    }
+    if (d.resourceType !== 'mainFrame' && S('adblock')) {
+      const hit = wcIndex.get(d.webContentsId);
+      const source = hit && !isInternal(hit.tab.url) ? hit.tab.url : (d.referrer || '');
+      const r = shield.match(d.url, source, d.resourceType);
+      if (r.block) {
+        if (hit) { hit.tab.blocked++; sync(hit.state); }
+        return cb(r.redirect ? { redirectURL: r.redirect } : { cancel: true });
+      }
+    }
+    cb({});
+  });
+
+  ses.webRequest.onBeforeSendHeaders(filter, (d, cb) => {
+    const h = d.requestHeaders;
+    if (S('gpc')) { h['Sec-GPC'] = '1'; h['DNT'] = '1'; }
+    if (S('blockThirdPartyCookies') && isThirdParty(d)) delete h['Cookie'];
+    cb({ requestHeaders: h });
+  });
+
+  ses.webRequest.onHeadersReceived(filter, (d, cb) => {
+    if (S('blockThirdPartyCookies') && isThirdParty(d) && d.responseHeaders) {
+      const h = { ...d.responseHeaders };
+      for (const k of Object.keys(h)) if (k.toLowerCase() === 'set-cookie') delete h[k];
+      return cb({ responseHeaders: h });
+    }
+    cb({});
+  });
+
+  permissions.setup(ses, { isPrivate });
+
+  ses.setSpellCheckerEnabled(S('spellcheck') !== false);
+  if (!IS_MAC) { try { ses.setSpellCheckerLanguages([app.getLocale() || 'en-US']); } catch { try { ses.setSpellCheckerLanguages(['en-US']); } catch {} } }
+
+  ses.on('will-download', (e, item) => {
+    const dl = { id: ++dlSeq, name: item.getFilename(), path: '', received: 0, total: item.getTotalBytes(), state: 'progressing' };
+    if (!S('askDownload')) {
+      const dir = (S('downloadDir') && fs.existsSync(S('downloadDir'))) ? S('downloadDir') : app.getPath('downloads');
+      const name = item.getFilename();
+      const ext = path.extname(name), base = path.basename(name, ext);
+      let target = path.join(dir, name), n = 1;
+      while (fs.existsSync(target)) target = path.join(dir, `${base} (${n++})${ext}`);
+      item.setSavePath(target);
+    } // otherwise Electron shows a Save dialog
+    downloads.unshift(dl);
+    // Download protection: confirm before keeping files that can run programs on this computer.
+    if (S('downloadProtection') && DANGEROUS_EXT.test(item.getFilename())) {
+      item.pause();
+      let from = '';
+      try { from = new URL(item.getURL()).host; } catch {}
+      const insecure = item.getURL().startsWith('http:');
+      const w = BrowserWindow.getFocusedWindow() || [...windows.values()][0]?.win;
+      dialog.showMessageBox(w, {
+        type: 'warning', buttons: ['Keep', 'Discard'], defaultId: 1, cancelId: 1,
+        message: `“${item.getFilename()}” can run programs on your computer.`,
+        detail: `${from ? `It's from ${from}${insecure ? ' over an insecure connection' : ''}. ` : ''}Only keep it if you trust where it came from.`
+      }).then(({ response }) => {
+        if (response === 0 && !item.isDone()) item.resume();
+        else if (!item.isDone()) { item.cancel(); dl.state = 'cancelled'; broadcast('downloads', downloads); }
+      });
+    }
+    const refresh = () => {
+      const p = item.getSavePath();
+      if (p) { dl.path = p; dl.name = path.basename(p); }
+      broadcast('downloads', downloads);
+    };
+    refresh();
+    item.on('updated', (_, st) => { dl.received = item.getReceivedBytes(); dl.total = item.getTotalBytes(); dl.state = st; refresh(); });
+    item.once('done', (_, st) => { dl.state = st; dl.received = item.getReceivedBytes(); refresh(); });
+  });
+}
+
+function fallbackToHttp(tab, httpsUrl) {
+  if (!httpsUpgraded.has(httpsUrl)) return false;
+  httpsUpgraded.delete(httpsUrl);
+  clearTimeout(tab.upgradeTimer);
+  try {
+    const u = new URL(httpsUrl);
+    httpAllowed.add(u.hostname);
+    u.protocol = 'http:';
+    const wc = tab.view.webContents;
+    if (!wc.isDestroyed()) { wc.stop(); wc.loadURL(u.href).catch(() => {}); }
+    return true;
+  } catch { return false; }
+}
+
+function broadcast(channel, payload) {
+  for (const s of windows.values()) if (!s.win.isDestroyed()) s.win.webContents.send(channel, payload);
+}
+
+/* ---------------- appearance (Liquid Glass) ---------------- */
+const SOLID_BG = { dark: '#16181d', light: '#e9ebef', private: '#1b1530' };
+function applyTheme(state) {
+  const { win } = state;
+  if (win.isDestroyed()) return;
+  const glass = effectiveTheme() === 'glass';
+  if (IS_MAC) win.setVibrancy(glass ? (S('glassStyle') === 'frosted' ? 'popover' : 'hud') : null);
+  if (IS_WIN && typeof win.setBackgroundMaterial === 'function') {
+    try { win.setBackgroundMaterial(glass ? 'acrylic' : 'none'); } catch {}
+  }
+  win.setBackgroundColor(glass && (IS_MAC || IS_WIN) ? '#00000000'
+    : state.isPrivate ? SOLID_BG.private : SOLID_BG[effectiveTheme()] || SOLID_BG.dark);
+  for (const t of state.tabs) tabBackground(t);
+  win.webContents.send('settings', uiSettings());
+}
+function applyThemeAll() { for (const s of windows.values()) applyTheme(s); }
+
+// The start page is see-through in Liquid Glass so the window material shows behind it;
+// real web pages always get an opaque white base like any browser.
+function tabBackground(tab) {
+  const clear = isNewtab(tab.url) && effectiveTheme() === 'glass';
+  if (!tab.view) return;
+  try { tab.view.setBackgroundColor(clear ? '#00000000' : '#ffffff'); } catch {}
+}
+
+nativeTheme.on('updated', () => { if (S('theme') === 'system') applyThemeAll(); });
+
+/* ---------------- windows ---------------- */
+function createWindow({ isPrivate = false, url, urls } = {}) {
+  const partition = isPrivate ? `private-${++privateSeq}` : undefined; // no "persist:" prefix = in-memory only
+  const ses = partition ? session.fromPartition(partition) : session.defaultSession;
+  setupSession(ses, isPrivate);
+
+  const win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 520, minHeight: 360,
+    title: isPrivate ? 'Open Page — Private' : 'Open Page',
+    icon: ICON,
+    backgroundColor: isPrivate ? SOLID_BG.private : SOLID_BG.dark,
+    ...(IS_MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 13 } } : {}),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      partition: UI_PARTITION,
+      contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true
+    }
+  });
+
+  const state = { win, tabs: [], activeId: null, isPrivate, partition, panelOpen: false, findOpen: false,
+    htmlFullscreen: false, wasFullscreen: false, suggest: null, suggestItems: [], suggestSel: -1 };
+  windows.set(win.id, state);
+
+  // The browser UI itself must never navigate away (e.g. a dropped link) or open popups.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contextMenu.attachEditOnly(win.webContents, win);
+  registerAppProtocol(uiSession());
+  win.loadURL(`openpage://ui/index.html?private=${isPrivate ? '1' : '0'}`).catch(() => {});
+  win.webContents.once('did-finish-load', () => {
+    applyTheme(state);
+    const list = urls && urls.length ? urls : [url];
+    list.forEach((u, i) => createTab(state, u, { background: i > 0 }));
+    win.webContents.send('downloads', downloads);
+  });
+  win.on('resize', () => { layout(state); hideSuggest(state); });
+  win.on('leave-full-screen', () => { if (state.htmlFullscreen) exitHtmlFullscreen(state); });
+  win.on('closed', () => {
+    for (const t of state.tabs) {
+      if (!isPrivate && !isInternal(t.url)) pushClosed(t);
+      if (t.view) { wcIndex.delete(t.wcId); if (!t.view.webContents.isDestroyed()) t.view.webContents.close(); }
+    }
+    if (state.suggest && !state.suggest.webContents.isDestroyed()) state.suggest.webContents.close();
+    windows.delete(win.id);
+    if (isPrivate) ses.clearStorageData().catch(() => {});
+  });
+  return state;
+}
+
+/* ---------------- tabs ---------------- */
+function createTab(state, url, { background = false, index } = {}) {
+  const start = url || newTabPageUrl();
+  const tab = { id: ++tabSeq, view: null, wcId: null, title: 'New Tab', url: start, loading: false, favicon: null,
+    blocked: 0, pinned: false, muted: false, audible: false, sleeping: false, lastActive: Date.now() };
+  if (typeof index === 'number') state.tabs.splice(Math.max(pinnedCount(state), index), 0, tab);
+  else state.tabs.push(tab);
+  attachView(state, tab, start);
+  if (!background || !state.activeId) activateTab(state, tab.id);
+  else sync(state);
+  return tab;
+}
+
+// Creates the live page for a tab (also used to wake a sleeping tab).
+function attachView(state, tab, url) {
+  const view = new WebContentsView({
+    webPreferences: { partition: state.partition, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true }
+  });
+  const wc = view.webContents;
+  tab.view = view; tab.wcId = wc.id; tab.sleeping = false;
+  wcIndex.set(wc.id, { state, tab });
+  tabBackground(tab);
+  if (extensions && !state.isPrivate) extensions.addTab(wc, state.win);
+
+  wc.setWindowOpenHandler(({ url: u, disposition }) => {
+    if (/^https?:|^about:blank/.test(u)) {
+      const i = state.tabs.indexOf(tab) + 1;
+      createTab(state, u, { background: disposition === 'background-tab', index: i });
+    }
+    return { action: 'deny' };
+  });
+  // Web pages may not open local files or the browser's own pages.
+  wc.on('will-navigate', (e, u) => { if (/^(file|openpage):/.test(u) && !isInternal(tab.url)) e.preventDefault(); });
+  wc.on('will-attach-webview', (e) => e.preventDefault());
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { tab.blocked = 0; tab.favicon = null; } });
+  wc.on('did-start-loading', () => { tab.loading = true; sync(state); });
+  wc.on('did-stop-loading', () => { tab.loading = false; sync(state); });
+  wc.on('page-title-updated', (_, title) => {
+    tab.title = PAGE_KINDS[pageKindOf(tab.url)] || title; sync(state);
+    if (!state.isPrivate && !isInternal(tab.url)) store.updateHistoryTitle(tab.url, title);
+  });
+  wc.on('page-favicon-updated', (_, icons) => { tab.favicon = icons[0] || null; sync(state); });
+  wc.on('audio-state-changed', (e) => { tab.audible = !!(e && e.audible); sync(state); });
+  const onNav = (u, crossDoc) => {
+    const wasPage = !!pageKindOf(tab.url);
+    tab.url = u;
+    if (wasPage !== !!pageKindOf(u) && state.activeId === tab.id) setImmediate(() => layout(state));
+    if (crossDoc) { clearTimeout(tab.upgradeTimer); httpsUpgraded.delete(u); }
+    tabBackground(tab);
+    if (crossDoc && !isInternal(u)) {
+      const z = Number(S('defaultZoom')) || 100;
+      if (z !== 100) wc.setZoomFactor(z / 100);
+    }
+    if (!state.isPrivate && !isInternal(u)) store.addHistory(u, wc.getTitle());
+    sync(state);
+  };
+  wc.on('did-navigate', (_, u) => onNav(u, true));
+  wc.on('did-navigate-in-page', (_, u, isMain) => { if (isMain) onNav(u, false); });
+  wc.on('did-fail-load', (_, code, desc, failedUrl, isMain) => {
+    if (!isMain || code === -3) return; // -3 = aborted (normal)
+    // HTTPS-Only fallback: the site has no working https, so load the original http page.
+    if (fallbackToHttp(tab, failedUrl)) return;
+    wc.loadURL(`${ERROR_PAGE}?u=${encodeURIComponent(failedUrl)}&e=${encodeURIComponent(desc)}`).catch(() => {});
+  });
+  wc.on('render-process-gone', (_, details) => {
+    if (details.reason === 'clean-exit') return;
+    const u = tab.url;
+    setTimeout(() => { if (!wc.isDestroyed()) wc.loadURL(`${ERROR_PAGE}?kind=crash&u=${encodeURIComponent(isInternal(u) ? '' : u)}&e=${encodeURIComponent(details.reason)}`).catch(() => {}); }, 50);
+  });
+  wc.on('dom-ready', () => cleanUpGoogleHome(wc));
+  wc.on('enter-html-full-screen', () => enterHtmlFullscreen(state));
+  wc.on('leave-html-full-screen', () => exitHtmlFullscreen(state));
+  wc.on('before-input-event', (e, input) => handleShortcut(state, e, input));
+  contextMenu.attach(wc, {
+    win: () => state.win,
+    isPrivate: state.isPrivate,
+    openTab: (u, o = {}) => createTab(state, u, { background: !!o.background, index: state.tabs.indexOf(tab) + 1 }),
+    openWindow: (u, o = {}) => createWindow({ url: u, isPrivate: !!o.isPrivate }),
+    searchUrl,
+    savePage: () => savePage(state, tab),
+    extensionItems: (params) => (extensions && !state.isPrivate ? extensions.getContextMenuItems(wc, params) : []),
+    print: () => wc.print()
+  });
+
+  if (tab.muted) wc.setAudioMuted(true);
+  wc.loadURL(url).catch(() => {});
+}
+
+// Google homepage: hide its left sidebar (setting "Hide Google's homepage sidebar", on by default).
+const GOOGLE_CLEANUP = fs.readFileSync(path.join(__dirname, 'pages', 'google-cleanup.js'), 'utf8');
+function cleanUpGoogleHome(wc) {
+  if (S('hideGoogleSidebar') === false) return;
+  let u; try { u = new URL(wc.getURL()); } catch { return; }
+  if (!/^(www\.)?google\.[a-z.]{2,6}$/.test(u.hostname)) return;
+  if (!['/', '/webhp', '/index.html'].includes(u.pathname)) return;   // homepage only; search results untouched
+  wc.executeJavaScriptInIsolatedWorld(1009, [{ code: GOOGLE_CLEANUP }]).catch(() => {});
+}
+
+// Memory Saver: unload a background tab's page; it reloads when you click the tab.
+function sleepTab(state, tab) {
+  if (tab.sleeping || !tab.view || tab.id === state.activeId) return;
+  const wc = tab.view.webContents;
+  try { state.win.contentView.removeChildView(tab.view); } catch {}
+  wcIndex.delete(tab.wcId);
+  tab.view = null; tab.wcId = null; tab.sleeping = true; tab.loading = false; tab.audible = false;
+  if (!wc.isDestroyed()) wc.close();
+  sync(state);
+}
+setInterval(() => {
+  const mins = Number(S('memorySaver')) || 0;
+  if (!mins) return;
+  const cutoff = Date.now() - mins * 60000;
+  for (const s of windows.values()) for (const t of s.tabs)
+    if (t.id !== s.activeId && !t.sleeping && !t.audible && !t.loading && t.lastActive < cutoff && !isInternal(t.url)) sleepTab(s, t);
+}, 60000).unref?.();
+
+const pinnedCount = (state) => state.tabs.filter(t => t.pinned).length;
+function activeTab(state) { return state.tabs.find(t => t.id === state.activeId); }
+
+function activateTab(state, id) {
+  const next = state.tabs.find(t => t.id === id);
+  if (!next) return;
+  const prev = activeTab(state);
+  if (prev && prev !== next) { prev.lastActive = Date.now(); if (prev.view) state.win.contentView.removeChildView(prev.view); }
+  if (state.htmlFullscreen && prev && prev !== next) exitHtmlFullscreen(state);
+  if (next.sleeping) attachView(state, next, next.url);
+  next.lastActive = Date.now();
+  state.activeId = id;
+  state.win.contentView.addChildView(next.view);
+  if (extensions && !state.isPrivate) extensions.selectTab(next.view.webContents);
+  hideSuggest(state);
+  layout(state);
+  if (!state.panelOpen) next.view.webContents.focus();
+  sync(state);
+}
+
+function pushClosed(tab) {
+  closedTabs.push({ url: tab.url, title: tab.title });
+  if (closedTabs.length > 25) closedTabs.shift();
+}
+
+function closeTab(state, id) {
+  const i = state.tabs.findIndex(t => t.id === id);
+  if (i < 0) return;
+  const [tab] = state.tabs.splice(i, 1);
+  if (!state.isPrivate && !isInternal(tab.url)) pushClosed(tab);
+  if (tab.view) {
+    state.win.contentView.removeChildView(tab.view);
+    wcIndex.delete(tab.wcId);
+    tab.view.webContents.close();
+  }
+  if (!state.tabs.length) return state.win.close();
+  if (state.activeId === id) activateTab(state, state.tabs[Math.min(i, state.tabs.length - 1)].id);
+  else sync(state);
+}
+
+function moveTab(state, id, to) {
+  const i = state.tabs.findIndex(t => t.id === id);
+  if (i < 0) return;
+  const [tab] = state.tabs.splice(i, 1);
+  const pc = pinnedCount(state);
+  // pinned tabs stay together at the front
+  to = tab.pinned ? Math.min(to, pc) : Math.max(to, pc);
+  state.tabs.splice(Math.max(0, Math.min(to, state.tabs.length)), 0, tab);
+  sync(state);
+}
+
+function setPinned(state, tab, pinned) {
+  tab.pinned = pinned;
+  const i = state.tabs.indexOf(tab);
+  state.tabs.splice(i, 1);
+  state.tabs.splice(pinnedCount(state), 0, tab);
+  sync(state);
+}
+
+function tabMenu(state, id) {
+  const tab = state.tabs.find(t => t.id === id);
+  if (!tab) return;
+  const i = state.tabs.indexOf(tab);
+  if (!tab.view) attachView(state, tab, tab.url);   // wake a sleeping tab before acting on it
+  const wc = tab.view.webContents;
+  Menu.buildFromTemplate([
+    { label: 'New Tab', click: () => createTab(state, undefined, { index: i + 1 }) },
+    { type: 'separator' },
+    { label: 'Reload', click: () => wc.reload() },
+    { label: 'Duplicate', click: () => createTab(state, tab.url, { index: i + 1 }) },
+    { label: tab.pinned ? 'Unpin Tab' : 'Pin Tab', click: () => setPinned(state, tab, !tab.pinned) },
+    { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', click: () => { tab.muted = !tab.muted; wc.setAudioMuted(tab.muted); sync(state); } },
+    { label: 'Bookmark Tab', enabled: !isInternal(tab.url), click: () => { if (!store.isBookmarked(tab.url)) store.toggleBookmark(tab.url, tab.title); syncAll(); } },
+    { label: 'Move Tab to New Window', enabled: state.tabs.length > 1, click: () => { const u = tab.url; closeTab(state, tab.id); createWindow({ url: u, isPrivate: state.isPrivate }); } },
+    { type: 'separator' },
+    { label: 'Close Tab', click: () => closeTab(state, tab.id) },
+    { label: 'Close Other Tabs', enabled: state.tabs.length > 1, click: () => state.tabs.filter(t => t !== tab && !t.pinned).forEach(t => closeTab(state, t.id)) },
+    { label: 'Close Tabs to the Right', enabled: i < state.tabs.length - 1, click: () => state.tabs.slice(i + 1).forEach(t => closeTab(state, t.id)) },
+    { type: 'separator' },
+    { label: 'Reopen Closed Tab', enabled: closedTabs.length > 0, click: () => reopenClosed(state) }
+  ]).popup({ window: state.win });
+}
+
+function reopenClosed(state) {
+  const t = closedTabs.pop();
+  if (t) createTab(state, t.url);
+}
+
+async function savePage(state, tab) {
+  const wc = tab.view.webContents;
+  const name = (tab.title || 'page').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'page';
+  const r = await dialog.showSaveDialog(state.win, {
+    defaultPath: path.join(S('downloadDir') || app.getPath('downloads'), name + '.html'),
+    filters: [{ name: 'Web Page, Complete', extensions: ['html'] }]
+  });
+  if (!r.canceled && r.filePath) wc.savePage(r.filePath, 'HTMLComplete').catch(() => {});
+}
+
+/* ---------------- fullscreen video ---------------- */
+function enterHtmlFullscreen(state) {
+  if (state.htmlFullscreen) return;
+  state.htmlFullscreen = true;
+  state.wasFullscreen = state.win.isFullScreen();
+  if (!state.wasFullscreen) state.win.setFullScreen(true);
+  hideSuggest(state);
+  layout(state);
+  setTimeout(() => layout(state), 400); // again once the window has finished growing
+}
+function exitHtmlFullscreen(state) {
+  if (!state.htmlFullscreen) return;
+  state.htmlFullscreen = false;
+  if (!state.wasFullscreen && state.win.isFullScreen()) state.win.setFullScreen(false);
+  const t = activeTab(state);
+  if (t && t.view.webContents.isFullScreen?.()) t.view.webContents.executeJavaScript('document.exitFullscreen && document.fullscreenElement && document.exitFullscreen()', true).catch(() => {});
+  layout(state);
+  setTimeout(() => layout(state), 400);
+}
+
+// Tab layout: 'top' (classic tab strip) or a vertical tab bar on the 'left' / 'right'.
+const tabLayout = () => (['left', 'right'].includes(S('tabLayout')) ? S('tabLayout') : 'top');
+const verticalTabs = () => tabLayout() !== 'top';
+const sidebarWidth = () => (!verticalTabs() ? 0 : S('verticalTabsCollapsed') ? SIDEBAR_COLLAPSED : (Number(S('verticalTabsWidth')) || 240));
+const toolbarHeight = () => (verticalTabs() ? TOOLBAR_ONLY_HEIGHT : TOOLBAR_HEIGHT);
+const chromeHeight = (state) => state.htmlFullscreen ? 0 : toolbarHeight() + (S('showBookmarks') || state.findOpen ? BOOKMARKS_HEIGHT : 0);
+
+// Side panel (History, Bookmarks, Downloads, Extensions, Settings) docks on the right; the page stays visible beside it.
+const PANEL_WIDTH = 460;
+const panelWidth = (state, w) => (state.panelOpen && !state.htmlFullscreen ? Math.min(PANEL_WIDTH, Math.max(0, w - 360)) : 0);
+
+function layout(state) {
+  const t = activeTab(state);
+  if (!t || state.win.isDestroyed()) return;
+  const [w, h] = state.win.getContentSize();
+  const top = chromeHeight(state);
+  const side = state.htmlFullscreen ? 0 : sidebarWidth();
+  const x = tabLayout() === 'left' ? side : 0;
+  const pw = panelWidth(state, w - side);
+  t.view.setBounds({ x, y: top, width: Math.max(0, w - side - pw), height: Math.max(0, h - top) });
+  const kind = pageKindOf(t.url);
+  t.view.setVisible(!kind);
+  if (!state.win.webContents.isDestroyed()) { state.win.webContents.send('panelWidth', kind ? 0 : pw); state.win.webContents.send('pageTab', kind); }
+}
+function layoutAll() { for (const s of windows.values()) layout(s); }
+
+const isInternal = (u) => !u || /^(file|openpage|chrome-extension):/.test(u);
+const displayUrl = (u) => {
+  if (u && (u.startsWith(ERROR_PAGE + '?') || u.startsWith(WARNING_PAGE + '?'))) return new URL(u).searchParams.get('u') || '';
+  return isInternal(u) ? '' : u;
+};
+
+function sync(state) {
+  if (state.win.isDestroyed()) return;
+  const t = activeTab(state);
+  const nav = t && t.view.webContents.navigationHistory;
+  state.win.webContents.send('tabs', {
+    activeId: state.activeId,
+    isPrivate: state.isPrivate,
+    adblock: S('adblock'),
+    searchName: engine().name,
+    canGoBack: !!(nav && nav.canGoBack()),
+    canGoForward: !!(nav && nav.canGoForward()),
+    bookmarked: !!(t && store.isBookmarked(t.url)),
+    bookmarks: store.get().bookmarks,
+    canReopen: closedTabs.length > 0,
+    tabs: state.tabs.map(x => ({
+      id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] || x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
+      favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping
+    }))
+  });
+  if (t) state.win.setTitle(`${t.title} — Open Page${state.isPrivate ? ' (Private)' : ''}`);
+  if (!state.isPrivate) saveSession();
+}
+
+// Remember open tabs so "Continue where you left off" can restore them.
+function saveSession() {
+  const urls = [];
+  for (const s of windows.values()) if (!s.isPrivate) for (const t of s.tabs) if (!isInternal(t.url)) urls.push(t.url);
+  store.setSession(urls);
+}
+
+function syncAll() { for (const s of windows.values()) sync(s); }
+
+/* ---------------- address bar & suggestions ---------------- */
+function looksLikeUrl(text) {
+  return /^(https?|file|about|chrome|chrome-extension|data|view-source):/i.test(text) ||
+    /^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/.*)?$/i.test(text) ||
+    (!/\s/.test(text) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(text));
+}
+function toUrl(text) {
+  text = (text || '').trim();
+  if (!text) return homeUrl();
+  if (/^(https?|file|about|chrome|chrome-extension|data|view-source):/i.test(text)) return text;
+  if (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/.*)?$/i.test(text)) return 'http://' + text;
+  if (!/\s/.test(text) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(text)) return 'https://' + text;
+  return searchUrl(text);
+}
+
+function computeSuggestions(state, q) {
+  q = (q || '').trim();
+  if (!q) return [];
+  const ql = q.toLowerCase();
+  const items = [looksLikeUrl(q)
+    ? { type: 'url', url: toUrl(q) }
+    : { type: 'search', text: q, engine: engine().name, url: searchUrl(q) }];
+  const seen = new Set([items[0].url]);
+  const cands = [];
+  const consider = (e, isBm) => {
+    if (!e || !e.url || seen.has(e.url) || isInternal(e.url)) return;
+    let host = '', rest = e.url;
+    try { const u = new URL(e.url); host = u.hostname.replace(/^www\./, ''); rest = host + u.pathname + u.search; } catch {}
+    const title = (e.title || '').toLowerCase();
+    let score = 0;
+    if (host.startsWith(ql)) score += 6;
+    else if (rest.toLowerCase().includes(ql)) score += 3;
+    if (title.startsWith(ql)) score += 3; else if (title.includes(ql)) score += 2;
+    if (!score) return;
+    if (isBm) score += 2;
+    if (e.time) score += Math.max(0, 2 - (Date.now() - e.time) / (7 * 864e5));
+    seen.add(e.url);
+    cands.push({ type: isBm ? 'bookmark' : 'history', title: e.title || e.url, url: e.url, display: rest.replace(/\/$/, ''), bookmark: isBm, score });
+  };
+  store.get().bookmarks.forEach(b => consider(b, true));
+  if (!state.isPrivate) store.get().history.slice(0, 2000).forEach(h => consider(h, false));
+  cands.sort((a, b) => b.score - a.score);
+  return items.concat(cands.slice(0, 6));
+}
+
+function ensureSuggestView(state) {
+  if (state.suggest && !state.suggest.webContents.isDestroyed()) return state.suggest;
+  const v = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'suggest', 'preload.js'), partition: UI_PARTITION, contextIsolation: true, sandbox: true } });
+  v.setBackgroundColor('#00000000');
+  v.webContents.loadURL('openpage://suggest/suggest.html').catch(() => {});
+  v.webContents.on('will-navigate', (e) => e.preventDefault());
+  state.suggest = v;
+  return v;
+}
+
+function showSuggest(state, q, rect) {
+  const items = computeSuggestions(state, q);
+  state.suggestItems = items;
+  // Warm up the connection to the most likely destination so it opens faster.
+  const best = items.find(i => i.type !== 'search') || items[0];
+  if (best) preconnect(state.partition ? session.fromPartition(state.partition) : session.defaultSession, best.url);
+  state.suggestSel = -1;
+  if (!items.length || state.panelOpen || state.htmlFullscreen) return hideSuggest(state);
+  const v = ensureSuggestView(state);
+  const send = () => v.webContents.send('suggest-items', { items, selected: state.suggestSel, theme: themeClass() });
+  if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
+  state.win.contentView.addChildView(v);           // (re-)adding puts it on top of the page
+  const top = toolbarHeight() - 4;
+  v.setBounds({ x: Math.round(rect.x), y: top, width: Math.round(rect.width), height: items.length * 36 + 18 });
+  v.setVisible(true);
+  return items;
+}
+function hideSuggest(state) {
+  state.suggestItems = []; state.suggestSel = -1;
+  if (state.suggest && !state.suggest.webContents.isDestroyed()) {
+    state.suggest.setVisible(false);
+    try { state.win.contentView.removeChildView(state.suggest); } catch {}
+  }
+}
+function selectSuggest(state, i) {
+  state.suggestSel = i;
+  if (state.suggest) state.suggest.webContents.send('suggest-items', { items: state.suggestItems, selected: i, theme: themeClass() });
+}
+function pickSuggest(state, i) {
+  const it = state.suggestItems[i];
+  hideSuggest(state);
+  if (it) { run(state, 'navigate', it.url); state.win.webContents.send('focus', 'blur-address'); }
+}
+
+/* ---------------- actions (from UI, menu and shortcuts) ---------------- */
+function run(state, action, arg) {
+  const t = activeTab(state);
+  const wc = t && t.view.webContents;
+  switch (action) {
+    case 'newTab': return createTab(state, arg);
+    case 'closeTab': return closeTab(state, arg ?? state.activeId);
+    case 'activate': return activateTab(state, arg);
+    case 'nextTab': case 'prevTab': {
+      const i = state.tabs.findIndex(x => x.id === state.activeId);
+      const n = state.tabs.length, j = (i + (action === 'nextTab' ? 1 : -1) + n) % n;
+      return activateTab(state, state.tabs[j].id);
+    }
+    case 'selectTab': { const x = arg === 9 ? state.tabs[state.tabs.length - 1] : state.tabs[arg - 1]; if (x) activateTab(state, x.id); return; }
+    case 'moveTab': return moveTab(state, arg.id, arg.to);
+    case 'tabMenu': return tabMenu(state, arg);
+    case 'toggleMute': { const x = state.tabs.find(y => y.id === arg); if (x) { x.muted = !x.muted; if (x.view) x.view.webContents.setAudioMuted(x.muted); sync(state); } return; }
+    case 'reopenClosed': return reopenClosed(state);
+    case 'navigate': {
+      const m = /^openpage:\/\/(\w+)\/?$/i.exec(String(arg || '').trim());
+      if (m && PAGE_KINDS[m[1].toLowerCase()]) return openPageTab(state, m[1].toLowerCase());
+    }
+    if (wc) { hideSuggest(state); wc.loadURL(toUrl(arg)).catch(() => {}); wc.focus(); } return;
+    case 'back': return nav(wc)?.goBack();
+    case 'forward': return nav(wc)?.goForward();
+    case 'reload': return wc?.reload();
+    case 'hardReload': return wc?.reloadIgnoringCache();
+    case 'stop': return wc?.stop();
+    case 'home': return wc?.loadURL(homeUrl()).catch(() => {});
+    case 'print': return wc?.print();
+    case 'savePage': return t && savePage(state, t);
+    case 'zoomIn': if (wc) wc.setZoomLevel(wc.getZoomLevel() + 0.5); return;
+    case 'zoomOut': if (wc) wc.setZoomLevel(wc.getZoomLevel() - 0.5); return;
+    case 'zoomReset': return wc?.setZoomFactor((Number(S('defaultZoom')) || 100) / 100);
+    case 'devtools': return wc?.toggleDevTools();
+    case 'find': return state.win.webContents.send('focus', 'find');
+    case 'findOpen': state.findOpen = !!arg; return layout(state);
+    case 'findText': if (wc) { arg ? wc.findInPage(arg) : wc.stopFindInPage('clearSelection'); } return;
+    case 'findNext': if (wc && arg) wc.findInPage(arg, { findNext: true }); return;
+    case 'focusAddress': return state.win.webContents.send('focus', 'address');
+    case 'settings': return openPageTab(state, 'settings');
+    case 'history': return openPageTab(state, 'history');
+    case 'openPage': return openPageTab(state, arg);
+    case 'downloadsPanel': return state.win.webContents.send('focus', 'panel:downloads');
+    case 'setTabLayout':
+      if (!['top', 'left', 'right'].includes(arg)) return;
+      store.setting('tabLayout', arg); layoutAll(); return broadcast('settings', uiSettings());
+    case 'toggleSidebar':
+      store.setting('verticalTabsCollapsed', !S('verticalTabsCollapsed')); layoutAll(); return broadcast('settings', uiSettings());
+    case 'toggleBookmarksBar': store.setting('showBookmarks', !S('showBookmarks')); layoutAll(); return broadcast('settings', uiSettings());
+    case 'toggleBookmark': if (t && !isInternal(t.url)) { store.toggleBookmark(t.url, t.title); syncAll(); } return;
+    case 'removeBookmark': store.removeBookmark(arg); return syncAll();
+    case 'toggleAdblock': store.setting('adblock', !S('adblock')); syncAll(); broadcast('settings', uiSettings()); return wc?.reload();
+    case 'panel':
+      state.panelOpen = !!arg; if (arg) hideSuggest(state); layout(state);
+      if (!arg && wc) wc.focus();
+      return;
+    case 'suggest': return showSuggest(state, arg.q, arg.rect);
+    case 'suggestHide': return hideSuggest(state);
+    case 'suggestSelect': return selectSuggest(state, arg);
+    case 'suggestPick': return pickSuggest(state, arg);
+    case 'clearHistory': return store.clearHistory();
+    case 'newWindow': return createWindow();
+    case 'newPrivateWindow': return createWindow({ isPrivate: true });
+    case 'exitFullscreen': return exitHtmlFullscreen(state);
+    case 'webStore': return createTab(state, WEB_STORE);
+    case 'warmup': return preconnect(state.partition ? session.fromPartition(state.partition) : session.defaultSession, engine().url);
+    case 'openExtensionPage': return createTab(state, arg);
+    case 'openDownload': { const d = downloads.find(x => x.id === arg); if (d && d.path) shell.openPath(d.path); return; }
+    case 'showDownload': { const d = downloads.find(x => x.id === arg); if (d && d.path) shell.showItemInFolder(d.path); return; }
+  }
+}
+const nav = (wc) => wc && wc.navigationHistory;
+
+function handleShortcut(state, e, input) {
+  if (input.type !== 'keyDown') return;
+  const mod = IS_MAC ? input.meta : input.control;
+  const k = (input.key || '').toLowerCase();
+  let action = null, arg;
+  if (mod && input.shift && k === 'n') action = 'newPrivateWindow';
+  else if (mod && input.shift && k === 't') action = 'reopenClosed';
+  else if (mod && input.shift && k === 'b') action = 'toggleBookmarksBar';
+  else if (mod && input.shift && k === 'e' && verticalTabs()) action = 'toggleSidebar';
+  else if (mod && input.shift && (k === 'delete' || k === 'backspace')) action = 'settings';
+  else if (mod && input.shift && k === 'r') action = 'hardReload';
+  else if (mod && input.shift && k === 'j' && !IS_MAC) action = 'downloadsPanel';
+  else if (IS_MAC && input.meta && input.alt && k === 'l') action = 'downloadsPanel';
+  else if (mod && input.alt && k === 'i') action = 'devtools';
+  else if (mod && k === 't') action = 'newTab';
+  else if (mod && k === 'w') action = 'closeTab';
+  else if (mod && k === 'n') action = 'newWindow';
+  else if (mod && k === 'l') action = 'focusAddress';
+  else if (mod && k === 'r') action = 'reload';
+  else if (mod && k === 'd') action = 'toggleBookmark';
+  else if (mod && k === 'f') action = 'find';
+  else if (mod && k === 'p') action = 'print';
+  else if (mod && k === 's') action = 'savePage';
+  else if (mod && k === 'y' && !IS_MAC) action = 'history';
+  else if (IS_MAC && input.meta && k === 'y') action = 'history';
+  else if (mod && k === ',') action = 'settings';
+  else if (mod && /^[1-9]$/.test(k)) { action = 'selectTab'; arg = Number(k); }
+  else if (mod && (k === '=' || k === '+')) action = 'zoomIn';
+  else if (mod && k === '-') action = 'zoomOut';
+  else if (mod && k === '0') action = 'zoomReset';
+  else if (IS_MAC && input.meta && k === '[') action = 'back';
+  else if (IS_MAC && input.meta && k === ']') action = 'forward';
+  else if (input.control && k === 'tab') action = input.shift ? 'prevTab' : 'nextTab';
+  else if (input.alt && k === 'arrowleft') action = 'back';
+  else if (input.alt && k === 'arrowright') action = 'forward';
+  else if (k === 'f5') action = 'reload';
+  else if (k === 'f12') action = 'devtools';
+  else if (k === 'escape' && state.htmlFullscreen) action = 'exitFullscreen';
+  if (action) { e.preventDefault(); run(state, action, arg); }
+}
+
+/* ---------------- IPC ---------------- */
+const stateFor = (sender) => {
+  const w = BrowserWindow.fromWebContents(sender);
+  return w && windows.get(w.id);
+};
+ipcMain.on('ui', (e, action, arg) => { const s = stateFor(e.sender); if (s) run(s, action, arg); });
+
+// The ☰ menu is a real system menu, so it floats over the page instead of hiding it.
+ipcMain.on('showMenu', (e, pos) => {
+  const s = stateFor(e.sender);
+  if (!s) return;
+  const go = (action, arg) => () => run(s, action, arg);
+  const panel = (kind) => () => openPageTab(s, kind);
+  const u = updater.get();
+  const items = [
+    ...(u.status === 'ready' || u.status === 'available' ? [{ label: u.status === 'ready' ? `Restart to Update to ${u.version}` : `Download Open Page ${u.version}…`, click: () => updater.install() }, { type: 'separator' }] : []),
+    { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: go('newTab') },
+    { label: 'New Window', accelerator: 'CmdOrCtrl+N', click: go('newWindow') },
+    { label: 'New Private Window', accelerator: 'CmdOrCtrl+Shift+N', click: go('newPrivateWindow') },
+    { label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', click: go('reopenClosed') },
+    { type: 'separator' },
+    { label: 'History', accelerator: 'CmdOrCtrl+Y', click: panel('history') },
+    { label: 'Bookmarks', click: panel('bookmarks') },
+    { label: 'Downloads', click: panel('downloads') },
+    { label: 'Extensions', click: panel('extensions') },
+    { label: 'Chrome Web Store', click: go('webStore') },
+    { type: 'separator' },
+    { label: 'Find in Page…', accelerator: 'CmdOrCtrl+F', click: go('find') },
+    { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: go('print') },
+    { label: 'Save Page As…', accelerator: 'CmdOrCtrl+S', click: go('savePage') },
+    { label: 'Zoom', submenu: [
+      { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: go('zoomIn') },
+      { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: go('zoomOut') },
+      { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: go('zoomReset') },
+    ] },
+    { label: 'Developer Tools', accelerator: IS_MAC ? 'Alt+Cmd+I' : 'F12', click: go('devtools') },
+    { type: 'separator' },
+    { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: panel('settings') },
+  ];
+  // accelerators here are display-only; the real shortcuts are handled in handleShortcut
+  for (const it of items) if (it.accelerator) it.registerAccelerator = false;
+  for (const it of items) if (it.submenu) for (const sub of it.submenu) sub.registerAccelerator = false;
+  Menu.buildFromTemplate(items).popup({ window: s.win, x: Math.round(pos?.x || 0), y: Math.round(pos?.y || 0) });
+});
+ipcMain.on('key', (e, input) => {
+  const s = stateFor(e.sender);
+  if (s) handleShortcut(s, { preventDefault() {} }, input);
+});
+ipcMain.handle('suggest', (e, q, rect) => { const s = stateFor(e.sender); return s ? (showSuggest(s, q, rect) || []) : []; });
+ipcMain.on('suggest-pick', (e, i) => {
+  for (const s of windows.values()) if (s.suggest && s.suggest.webContents === e.sender) return pickSuggest(s, i);
+});
+ipcMain.handle('getData', () => ({
+  bookmarks: store.get().bookmarks,
+  history: store.get().history.slice(0, 300),
+  downloads
+}));
+
+const ALLOWED = {
+  theme: ['dark', 'light', 'glass', 'system'],
+  glassStyle: ['clear', 'frosted', 'tinted'],
+  accent: ['amber', 'blue', 'purple', 'green', 'pink'],
+  search: Object.keys(SEARCH_ENGINES),
+  startup: ['newtab', 'restore'],
+  defaultZoom: [75, 90, 100, 110, 125, 150, 175, 200],
+  memorySaver: [0, 15, 30, 60, 120],
+  newTabPage: ['start', 'blank', 'home'],
+  tabLayout: ['top', 'left', 'right'],
+  verticalTabsWidth: [200, 240, 300],
+  secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9']
+};
+const BOOLEANS = ['adblock', 'showBookmarks', 'blockThirdPartyCookies', 'gpc', 'askDownload', 'httpsOnly', 'spellcheck',
+  'safeBrowsing', 'downloadProtection', 'preload', 'verticalTabsCollapsed', 'hideGoogleSidebar'];
+
+function permissionList() {
+  const out = [];
+  for (const [origin, perms] of Object.entries(store.get().permissions || {}))
+    for (const [key, value] of Object.entries(perms)) out.push({ origin, key, value, label: permissions.describe(key) });
+  return out.sort((a, b) => a.origin.localeCompare(b.origin));
+}
+
+ipcMain.handle('getSettings', async () => ({
+  shield: shield.status(),
+  cacheBytes: await session.defaultSession.getCacheSize().catch(() => 0),
+  settings: uiSettings(),
+  engines: Object.fromEntries(Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v.name])),
+  permissions: permissionList(),
+  defaultBrowser: isDefaultBrowser(),
+  update: updater.get(),
+  info: {
+    version: app.getVersion(),
+    chromium: process.versions.chrome,
+    electron: process.versions.electron,
+    widevine,
+    defaultDownloadDir: app.getPath('downloads'),
+    userData: app.getPath('userData')
+  }
+}));
+
+ipcMain.handle('setSetting', (e, key, value) => {
+  if (ALLOWED[key] && !ALLOWED[key].includes(value)) return false;
+  if (BOOLEANS.includes(key)) value = !!value;
+  else if (key === 'homepage') {
+    value = String(value || '').trim();
+    if (value && !/^https?:\/\//i.test(value)) value = 'https://' + value;
+  } else if (!ALLOWED[key]) return false;
+  store.setting(key, value);
+
+  if (['theme', 'glassStyle', 'accent'].includes(key) || key === 'search') {
+    if (key !== 'search') applyThemeAll(); else broadcast('settings', uiSettings());
+    // refresh any open start pages so they pick up the change
+    for (const s of windows.values()) for (const t of s.tabs) if (isNewtab(t.url) && t.view)
+      t.view.webContents.loadURL(t.url.startsWith(BLANK_BASE) ? `${BLANK_BASE}?theme=${effectiveTheme()}` : newtabUrl()).catch(() => {});
+  } else broadcast('settings', uiSettings());
+  if (['showBookmarks', 'tabLayout', 'verticalTabsWidth', 'verticalTabsCollapsed'].includes(key)) { layoutAll(); for (const w of windows.values()) hideSuggest(w); }
+  if (key === 'spellcheck') session.defaultSession.setSpellCheckerEnabled(value);
+  if (key === 'secureDns') applySecureDns();
+  if (key === 'hideGoogleSidebar') for (const w of windows.values()) for (const t of w.tabs)
+    if (t.view && /google\./.test(t.url)) t.view.webContents.reload();
+  syncAll();
+  return true;
+});
+
+ipcMain.handle('removePermission', (e, origin, key) => { store.removePermission(origin, key); return permissionList(); });
+
+ipcMain.handle('makeDefaultBrowser', async () => {
+  try { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); } catch {}
+  // Windows 10/11 only let the user choose the default browser in Settings.
+  if (IS_WIN) await shell.openExternal('ms-settings:defaultapps?registeredAppUser=Open%20Page').catch(() => {});
+  await new Promise(r => setTimeout(r, 1500));
+  return isDefaultBrowser();
+});
+
+ipcMain.handle('refreshFilters', async () => shield.refresh());
+ipcMain.handle('checkUpdates', () => { updater.check(); return updater.get(); });
+ipcMain.handle('installUpdate', () => { updater.install(); return true; });
+ipcMain.handle('getUpdate', () => updater.get());
+
+ipcMain.handle('chooseDownloadDir', async (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(w, { properties: ['openDirectory', 'createDirectory'], defaultPath: S('downloadDir') || app.getPath('downloads') });
+  if (r.canceled || !r.filePaths[0]) return null;
+  store.setting('downloadDir', r.filePaths[0]);
+  broadcast('settings', uiSettings());
+  return r.filePaths[0];
+});
+
+ipcMain.handle('clearData', async (e, what = {}) => {
+  const ses = session.defaultSession;
+  if (what.history) { store.clearHistory(); closedTabs.length = 0; }
+  if (what.cookies) await ses.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'websql', 'filesystem', 'shadercache'] });
+  if (what.cache) await ses.clearCache();
+  if (what.downloads) { downloads.length = 0; broadcast('downloads', downloads); }
+  return true;
+});
+
+/* ---------------- Chrome extensions & Chrome Web Store ---------------- */
+const PERMISSION_TEXT = {
+  '<all_urls>': 'Read and change all your data on all websites',
+  tabs: 'Read your browsing history', history: 'Read and change your browsing history',
+  bookmarks: 'Read and change your bookmarks', downloads: 'Manage your downloads',
+  notifications: 'Display notifications', clipboardRead: 'Read data you copy and paste',
+  clipboardWrite: 'Modify data you copy and paste', cookies: 'Read and change cookies',
+  webRequest: 'Watch and change network requests', declarativeNetRequest: 'Block content on any page',
+  nativeMessaging: 'Communicate with cooperating native applications', geolocation: 'Detect your physical location',
+  privacy: 'Change your privacy-related settings', management: 'Manage your apps, extensions, and themes',
+  proxy: 'Change your proxy settings', debugger: 'Access the page debugger backend',
+  topSites: 'Read a list of your most frequently visited websites', webNavigation: 'Read your browsing history',
+  contentSettings: 'Change settings that control websites\' access to features'
+};
+function describeExtensionPermissions(manifest = {}) {
+  const perms = [...(manifest.permissions || []), ...(manifest.host_permissions || []), ...(manifest.optional_permissions ? [] : [])];
+  const out = new Set();
+  const hosts = [];
+  for (const p of perms) {
+    if (typeof p !== 'string') continue;
+    if (PERMISSION_TEXT[p]) out.add(PERMISSION_TEXT[p]);
+    else if (/^(\*|https?|<all_urls>)/.test(p) || p.includes('://')) {
+      if (/^(\*:\/\/\*\/\*|<all_urls>|https?:\/\/\*\/\*)$/.test(p)) out.add(PERMISSION_TEXT['<all_urls>']);
+      else hosts.push(p.replace(/^\*:\/\/|^https?:\/\//, '').replace(/\/\*$/, ''));
+    }
+  }
+  const cs = (manifest.content_scripts || []).flatMap(c => c.matches || []);
+  if (cs.some(m => /^(\*:\/\/\*\/\*|<all_urls>|https?:\/\/\*\/\*)$/.test(m))) out.add(PERMISSION_TEXT['<all_urls>']);
+  if (hosts.length) out.add('Read and change your data on ' + [...new Set(hosts)].slice(0, 4).join(', ') + (hosts.length > 4 ? ' and more' : ''));
+  return [...out];
+}
+
+function extensionList() {
+  const ses = session.defaultSession;
+  const list = (ses.extensions && ses.extensions.getAllExtensions ? ses.extensions.getAllExtensions() : ses.getAllExtensions()) || [];
+  return list.map(e => ({
+    id: e.id, name: e.name, version: e.version,
+    description: (e.manifest && e.manifest.description) || '',
+    options: e.manifest && (e.manifest.options_ui?.page || e.manifest.options_page) ? `chrome-extension://${e.id}/${e.manifest.options_ui?.page || e.manifest.options_page}` : null
+  })).filter(e => !/^Chrome Web Store/i.test(e.name));
+}
+
+async function setupExtensions() {
+  const ses = session.defaultSession;
+  const focusedNormal = () => {
+    const w = BrowserWindow.getFocusedWindow();
+    return (w && windows.get(w.id) && !windows.get(w.id).isPrivate && windows.get(w.id)) || [...windows.values()].find(s => !s.isPrivate);
+  };
+  try {
+    extensions = new ElectronChromeExtensions({
+      session: ses,
+      createTab: async (details = {}) => {
+        let s = focusedNormal();
+        if (!s) { s = createWindow({ url: 'about:blank' }); await new Promise(r => s.win.webContents.once('did-finish-load', r)); }
+        const tab = createTab(s, details.url || undefined, { background: details.active === false });
+        return [tab.view.webContents, s.win];
+      },
+      selectTab: (wc) => { const hit = wcIndex.get(wc.id); if (hit) activateTab(hit.state, hit.tab.id); },
+      removeTab: (wc) => { const hit = wcIndex.get(wc.id); if (hit) closeTab(hit.state, hit.tab.id); },
+      createWindow: async (details = {}) => {
+        const url = Array.isArray(details.url) ? details.url[0] : details.url;
+        const s = createWindow({ url, isPrivate: !!details.incognito });
+        return s.win;
+      },
+      removeWindow: (win) => { if (!win.isDestroyed()) win.close(); }
+    });
+    setSessionPartitionResolver((p) => (p === TABS_PARTITION_NAME ? session.defaultSession : session.fromPartition(p)));
+    ElectronChromeExtensions.handleCRXProtocol(uiSession());
+  } catch (e) { console.error('Extension support unavailable:', e); extensions = null; }
+
+  try {
+    const compat = { id: 'openpage-webstore-compat', type: 'frame', filePath: path.join(__dirname, 'webstore-compat.js') };
+    if (ses.registerPreloadScript) ses.registerPreloadScript(compat); else ses.setPreloads([...ses.getPreloads(), compat.filePath]);
+  } catch (e) { console.error('Web Store compatibility script failed:', e); }
+  try {
+    await webStore.installChromeWebStore({
+      session: ses,
+      autoUpdate: true,
+      beforeInstall: async (details) => {
+        const win = details.browserWindow || BrowserWindow.getFocusedWindow();
+        const perms = describeExtensionPermissions(details.manifest);
+        const r = await dialog.showMessageBox(win, {
+          type: 'question',
+          icon: details.icon && !details.icon.isEmpty() ? details.icon.resize({ width: 64 }) : undefined,
+          buttons: ['Add extension', 'Cancel'], defaultId: 0, cancelId: 1,
+          message: `Add “${details.localizedName}” to Open Page?`,
+          detail: perms.length ? 'It can:\n• ' + perms.join('\n• ') : 'It doesn\'t need any special permissions.'
+        });
+        const allow = r.response === 0;
+        if (allow) setTimeout(() => broadcast('extensions', extensionList()), 1500);
+        return { action: allow ? 'allow' : 'deny' };
+      }
+    });
+  } catch (e) { console.error('Chrome Web Store support unavailable:', e); }
+}
+
+ipcMain.handle('getExtensions', () => extensionList());
+ipcMain.handle('removeExtension', async (e, id) => {
+  const ext = extensionList().find(x => x.id === id);
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Remove', 'Cancel'], defaultId: 0, cancelId: 1,
+    message: `Remove “${ext ? ext.name : id}”?`, detail: 'You can add it again from the Chrome Web Store.' });
+  if (r.response !== 0) return extensionList();
+  try { await webStore.uninstallExtension(id, { session: session.defaultSession }); }
+  catch { try { (session.defaultSession.extensions || session.defaultSession).removeExtension(id); } catch {} }
+  const list = extensionList();
+  broadcast('extensions', list);
+  return list;
+});
+
+/* ---------------- links & files opened from other apps ---------------- */
+function urlFromArg(a) {
+  if (!a || a.startsWith('-')) return null;
+  if (/^https?:\/\//i.test(a)) return a;
+  if (/\.(html?|xhtml|svg|pdf)$/i.test(a) && fs.existsSync(a)) return pathToFileURL(path.resolve(a)).href;
+  return null;
+}
+function openExternalUrl(u) {
+  if (!ready) return pendingUrls.push(u);
+  const s = [...windows.values()].find(x => !x.isPrivate);
+  if (s) { createTab(s, u); if (s.win.isMinimized()) s.win.restore(); s.win.focus(); } else createWindow({ url: u });
+}
+app.on('open-url', (e, u) => { e.preventDefault(); openExternalUrl(u); });           // macOS
+app.on('open-file', (e, f) => { e.preventDefault(); openExternalUrl(pathToFileURL(f).href); });
+
+/* ---------------- app lifecycle ---------------- */
+function updateMenuItem() {
+  const u = updater.get();
+  if (u.status === 'ready') return { label: `Restart to Update to ${u.version}`, click: () => updater.install() };
+  if (u.status === 'available') return { label: `Download Open Page ${u.version}…`, click: () => updater.install() };
+  return { label: 'Check for Updates…', enabled: !!u.feed, click: () => updater.check() };
+}
+
+function runFocused(action, arg) {
+  const w = BrowserWindow.getFocusedWindow();
+  const s = (w && windows.get(w.id)) || [...windows.values()][0];
+  if (s) run(s, action, arg);
+}
+
+function buildMenu() {
+  const act = (action) => () => {
+    const w = BrowserWindow.getFocusedWindow();
+    const s = w && windows.get(w.id);
+    if (s) run(s, action); else if (action === 'newWindow' || action === 'newTab') createWindow();
+  };
+  // Shortcuts are handled in handleShortcut so they also work while a web page has focus.
+  const template = [
+    ...(IS_MAC ? [{ label: app.name, submenu: [
+      { role: 'about' },
+      updateMenuItem(),
+      { type: 'separator' },
+      { label: 'Settings…', click: act('settings') }, { type: 'separator' },
+      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }
+    ] }] : []),
+    { label: 'File', submenu: [
+      { label: 'New Tab', click: act('newTab') },
+      { label: 'New Window', click: act('newWindow') },
+      { label: 'New Private Window', click: act('newPrivateWindow') },
+      { label: 'Reopen Closed Tab', click: act('reopenClosed') },
+      { type: 'separator' },
+      { label: 'Save Page As…', click: act('savePage') },
+      { label: 'Print…', click: act('print') },
+      { type: 'separator' },
+      ...(IS_MAC ? [] : [{ label: 'Settings', click: act('settings') }, updateMenuItem(), { type: 'separator' }]),
+      { label: 'Close Tab', click: act('closeTab') },
+      IS_MAC ? { role: 'close' } : { role: 'quit' }
+    ] },
+    { role: 'editMenu' },
+    { label: 'View', submenu: [
+      { label: 'Reload', click: act('reload') },
+      { label: 'Force Reload', click: act('hardReload') },
+      { label: 'Zoom In', click: act('zoomIn') },
+      { label: 'Zoom Out', click: act('zoomOut') },
+      { label: 'Actual Size', click: act('zoomReset') },
+      { type: 'separator' },
+      { label: 'Show/Hide Bookmarks Bar', click: act('toggleBookmarksBar') },
+      { label: 'Tabs', submenu: [
+        { label: 'Tabs on Top', click: () => runFocused('setTabLayout', 'top') },
+        { label: 'Vertical Tabs on Left', click: () => runFocused('setTabLayout', 'left') },
+        { label: 'Vertical Tabs on Right', click: () => runFocused('setTabLayout', 'right') },
+        { type: 'separator' },
+        { label: 'Collapse/Expand Vertical Tabs', click: act('toggleSidebar') }
+      ] },
+      { label: 'History', click: act('history') },
+      { label: 'Downloads', click: act('downloadsPanel') },
+      { type: 'separator' },
+      { label: 'Developer Tools', click: act('devtools') },
+      { role: 'togglefullscreen' }
+    ] },
+    { role: 'windowMenu' }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// Automated tests only (never set in normal use).
+if (process.env.OPENPAGE_TEST === '1') global.__openPage = { run, windows, setPinned, closedTabs, computeSuggestions, httpAllowed, sleepTab, shield, downloads };
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else {
+  app.on('second-instance', (_, argv) => {
+    const u = argv.map(urlFromArg).find(Boolean);
+    if (u) return openExternalUrl(u);
+    const s = [...windows.values()].find(x => !x.isPrivate);
+    if (s) { if (s.win.isMinimized()) s.win.restore(); s.win.focus(); } else createWindow();
+  });
+  app.whenReady().then(async () => {
+    // castLabs Electron: download/update the Widevine CDM so DRM video (Netflix, CNN, Spotify…) can play.
+    // Runs in the background so the window opens immediately, even offline.
+    if (components) {
+      components.whenReady()
+        .then(() => { widevine = 'Ready'; })
+        .catch((e) => { widevine = 'Unavailable (' + ((e && e.message) || 'error') + ')'; });
+    } else widevine = 'Not included in this build';
+    shield.init();
+    applySecureDns();
+    buildMenu();
+    await setupExtensions();
+    const argUrl = process.argv.slice(1).map(urlFromArg).find(Boolean);
+    const opened = argUrl || pendingUrls.shift();
+    const restoreOnce = S('restoreOnce');                 // set just before restarting to install an update
+    if (restoreOnce) store.setting('restoreOnce', false);
+    const restore = !opened && (S('startup') === 'restore' || restoreOnce) ? store.get().session || [] : [];
+    createWindow({ url: opened || homeUrl(), urls: restore });
+    ready = true;
+    pendingUrls.splice(0).forEach(openExternalUrl);
+    updater.init((st) => { broadcast('update', st); buildMenu(); });
+    app.on('activate', () => { if (!windows.size) createWindow(); });
+  });
+  app.on('window-all-closed', () => { if (!IS_MAC) app.quit(); });
+  app.on('before-quit', () => store.flush());
+}

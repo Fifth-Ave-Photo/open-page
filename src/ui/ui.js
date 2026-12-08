@@ -1,0 +1,647 @@
+const $ = (s) => document.querySelector(s);
+const api = window.openPage;
+const isPrivate = new URLSearchParams(location.search).get('private') === '1';
+if (isPrivate) document.body.classList.add('private');
+if (api.platform === 'darwin') {
+  document.body.classList.add('mac');
+  document.querySelectorAll('kbd').forEach(k => { k.textContent = k.textContent.replace(/Ctrl\+/g, '⌘').replace(/Shift\+/g, '⇧'); });
+}
+
+let settings = {};
+function applySettings(s) {
+  settings = s;
+  const b = document.body;
+  b.classList.remove('theme-dark', 'theme-light', 'theme-glass', 'glass-clear', 'glass-frosted', 'glass-tinted',
+    'accent-amber', 'accent-blue', 'accent-purple', 'accent-green', 'accent-pink', 'no-vibrancy', 'no-bm');
+  b.classList.add('theme-' + s.effectiveTheme, 'accent-' + s.accent);
+  if (s.effectiveTheme === 'glass') b.classList.add('glass-' + s.glassStyle);
+  if (s.effectiveTheme === 'glass' && !s.vibrancy) b.classList.add('no-vibrancy');
+  if (!s.showBookmarks) b.classList.add('no-bm');
+  const layout = ['left', 'right'].includes(s.tabLayout) ? s.tabLayout : 'top';
+  const wasVertical = b.classList.contains('vtabs');
+  b.classList.remove('vtabs', 'vtabs-left', 'vtabs-right', 'sb-collapsed');
+  if (layout !== 'top') {
+    b.classList.add('vtabs', 'vtabs-' + layout);
+    if (s.verticalTabsCollapsed) b.classList.add('sb-collapsed');
+    document.documentElement.style.setProperty('--side-w', (s.verticalTabsCollapsed ? 52 : (Number(s.verticalTabsWidth) || 240)) + 'px');
+    $('#sbCollapse').title = s.verticalTabsCollapsed ? 'Expand tabs (Ctrl+Shift+E)' : 'Collapse tabs (Ctrl+Shift+E)';
+  }
+  if (wasVertical !== (layout !== 'top')) renderTabs();
+  if (panelKind === 'settings') renderSettings();
+}
+api.on('settings', applySettings);
+
+let state = { tabs: [], activeId: null, bookmarks: [] };
+let downloads = [];
+let panelKind = null;
+let editingAddress = false;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const faviconFor = (url) => { try { return `https://icons.duckduckgo.com/ip3/${new URL(url).hostname}.ico`; } catch { return ''; } };
+const active = () => state.tabs.find(t => t.id === state.activeId);
+
+/* ---------------- render ---------------- */
+const SPEAKER_ON = '<svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9H5z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>';
+const SPEAKER_OFF = '<svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9H5z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+function tabHTML(t, vertical) {
+  const showTitle = !t.pinned;
+  return `
+    <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned ? 'pinned' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="true">
+      ${t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}">` : '<span class="ph"></span>'}
+      ${showTitle ? `<span class="title">${esc(t.title || 'New Tab')}</span>` : ''}
+      ${t.audible || t.muted ? `<button class="audio" data-mute="${t.id}" draggable="false" title="${t.muted ? 'Unmute tab' : 'Mute tab'}" aria-label="${t.muted ? 'Unmute tab' : 'Mute tab'}">${t.muted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
+      ${t.pinned ? '' : `<button class="x" data-close="${t.id}" draggable="false" title="Close tab" aria-label="Close tab">✕</button>`}
+    </div>`;
+}
+function renderTabs() {
+  if (document.body.classList.contains('vtabs')) {
+    const pinned = state.tabs.filter(t => t.pinned), rest = state.tabs.filter(t => !t.pinned);
+    $('#vtabs').innerHTML = (pinned.length ? `<div class="pinned-row">${pinned.map(t => tabHTML(t, true)).join('')}</div>` : '')
+      + rest.map(t => tabHTML(t, true)).join('');
+    $('#tabs').innerHTML = '';
+    const a = $('#vtabs .tab.active');
+    if (a) a.scrollIntoView({ block: 'nearest' });
+  } else {
+    $('#tabs').innerHTML = state.tabs.map(t => tabHTML(t, false)).join('');
+    $('#vtabs').innerHTML = '';
+  }
+}
+
+function renderToolbar() {
+  const t = active();
+  $('#back').disabled = !state.canGoBack;
+  $('#forward').disabled = !state.canGoForward;
+  $('#ico-reload').hidden = !!t?.loading;
+  $('#ico-stop').hidden = !t?.loading;
+  if (!editingAddress) $('#address').value = t?.url || '';
+  if (state.searchName) $('#address').placeholder = `Search ${state.searchName} or type a URL`;
+  const lock = $('#lock');
+  lock.className = !t?.url || t.isError || t.page ? '' : t.url.startsWith('https:') ? 'secure' : 'insecure';
+  lock.title = !t?.url || t.page ? '' : t.url.startsWith('https:') ? 'Secure connection' : 'Not secure';
+  $('#star').classList.toggle('on', !!state.bookmarked);
+  $('#star').disabled = !t?.url;
+  $('#shield').classList.toggle('on', !!state.adblock);
+  $('#shield').title = state.adblock
+    ? `Page Shield is ON — ${t?.blocked || 0} ads & trackers blocked on this page. Click to turn off.`
+    : 'Page Shield is OFF. Click to block ads & trackers.';
+  $('#blocked').textContent = state.adblock && t?.blocked ? (t.blocked > 99 ? '99+' : t.blocked) : '';
+}
+
+function renderBookmarks() {
+  const bar = $('#bookmarksBar');
+  bar.innerHTML = state.bookmarks.length
+    ? state.bookmarks.map(b => `<button class="bm" data-url="${esc(b.url)}" title="${esc(b.url)}">
+        <img src="${esc(faviconFor(b.url))}">${esc(b.title)}</button>`).join('')
+    : '<span class="bm-empty">Press Ctrl+D or the ☆ to bookmark a page</span>';
+}
+
+api.on('tabs', (s) => {
+  state = s;
+  renderTabs(); renderToolbar(); renderBookmarks();
+  if (panelKind === 'bookmarks') openPanel('bookmarks');
+});
+api.on('downloads', (d) => {
+  downloads = d;
+  $('#dlDot').hidden = !d.some(x => x.state === 'progressing');
+  if (panelKind === 'downloads') renderPanel();
+});
+api.on('focus', (what) => {
+  if (what === 'address') { closeOverlays(); $('#address').focus(); $('#address').select(); }
+  if (what === 'find') {
+    $('#findBar').hidden = false; document.body.classList.add('finding'); api.send('findOpen', true);
+    $('#findInput').focus(); $('#findInput').select();
+  }
+  if (what === 'settings') openPanel('settings');
+  if (what === 'blur-address') { sugCount = 0; sugSel = -1; address.blur(); }
+  if (what.startsWith && what.startsWith('panel:')) openPanel(what.slice(6));
+});
+
+/* ---------------- tab strip & vertical tab bar ---------------- */
+function bindTabList(el, vertical) {
+  // Close / mute buttons act on a full click (works with mouse, trackpad, keyboard and accessibility tools).
+  el.addEventListener('click', (e) => {
+    const close = e.target.closest('[data-close]');
+    const mute = e.target.closest('[data-mute]');
+    if (close) { e.preventDefault(); e.stopPropagation(); api.send('closeTab', +close.dataset.close); return; }
+    if (mute) { e.preventDefault(); e.stopPropagation(); api.send('toggleMute', +mute.dataset.mute); return; }
+    const tab = e.target.closest('.tab');
+    if (tab && +tab.dataset.id !== state.activeId) { closeOverlays(); api.send('activate', +tab.dataset.id); }
+  });
+  // Select a tab as soon as it's pressed (like Chrome); middle-click closes it.
+  el.addEventListener('mousedown', (e) => {
+    if (e.target.closest('[data-close], [data-mute]')) return;
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    if (e.button === 1) { e.preventDefault(); api.send('closeTab', +tab.dataset.id); return; }
+    if (e.button === 0) { closeOverlays(); api.send('activate', +tab.dataset.id); }
+  });
+  el.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+  el.addEventListener('contextmenu', (e) => {
+    const tab = e.target.closest('.tab');
+    if (tab) { e.preventDefault(); api.send('tabMenu', +tab.dataset.id); }
+  });
+  // drag tabs to reorder
+  const dropIndex = (e) => {
+    const els = [...el.querySelectorAll('.tab')];
+    for (let i = 0; i < els.length; i++) {
+      const r = els[i].getBoundingClientRect();
+      const inRow = e.clientY >= r.top && e.clientY <= r.bottom;
+      const before = vertical && !els[i].classList.contains('pinned')
+        ? e.clientY < r.top + r.height / 2
+        : (inRow ? e.clientX < r.left + r.width / 2 : e.clientY < r.top);
+      if (before) return i;
+    }
+    return els.length;
+  };
+  el.addEventListener('dragstart', (e) => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    dragId = +tab.dataset.id; e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(dragId));
+    tab.classList.add('dragging');
+  });
+  el.addEventListener('dragover', (e) => {
+    if (dragId == null) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    if (vertical) {
+      const els = [...el.querySelectorAll('.tab')], i = dropIndex(e);
+      els.forEach((t, j) => t.classList.toggle('drop-before', j === i));
+    }
+  });
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (dragId == null) return;
+    let to = dropIndex(e);
+    const from = state.tabs.findIndex(t => t.id === dragId);
+    if (from > -1 && to > from) to--;
+    api.send('moveTab', { id: dragId, to });
+    dragId = null;
+  });
+  el.addEventListener('dragend', () => {
+    dragId = null;
+    document.querySelectorAll('.tab.dragging, .tab.drop-before').forEach(t => t.classList.remove('dragging', 'drop-before'));
+  });
+}
+let dragId = null;
+bindTabList($('#tabs'), false);
+bindTabList($('#vtabs'), true);
+$('#sbNew').onclick = () => { closeOverlays(); api.send('newTab'); };
+$('#sbCollapse').onclick = () => api.send('toggleSidebar');
+$('#newtab').onclick = () => { closeOverlays(); api.send('newTab'); };
+
+/* ---------------- toolbar ---------------- */
+$('#back').onclick = () => api.send('back');
+$('#forward').onclick = () => api.send('forward');
+$('#reload').onclick = () => api.send(active()?.loading ? 'stop' : 'reload');
+$('#home').onclick = () => { closeOverlays(); api.send('home'); };
+$('#star').onclick = () => api.send('toggleBookmark');
+$('#shield').onclick = () => api.send('toggleAdblock');
+$('#dlBtn').onclick = () => togglePanel('downloads');
+$('#menuBtn').onclick = () => {
+  // Native menu: drawn by the OS above the page, so nothing gets hidden.
+  const r = $('#menuBtn').getBoundingClientRect();
+  if (api.showMenu) api.showMenu({ x: r.right - 230, y: r.bottom + 4 }); else toggleMenu();
+};
+
+const address = $('#address');
+address.addEventListener('focus', () => { editingAddress = true; setTimeout(() => address.select(), 0); api.send('warmup'); });
+let sugCount = 0, sugSel = -1, sugTimer = null;
+function hideSuggestions() { sugCount = 0; sugSel = -1; api.send('suggestHide'); }
+address.addEventListener('blur', () => {
+  editingAddress = false; renderToolbar();
+  setTimeout(hideSuggestions, 150);   // let a click on a suggestion land first
+});
+address.addEventListener('input', () => {
+  clearTimeout(sugTimer);
+  sugTimer = setTimeout(async () => {
+    const r = $('#addressForm').getBoundingClientRect();
+    const items = await api.suggest(address.value, { x: r.left, width: r.width });
+    sugCount = items.length; sugSel = -1;
+  }, 60);
+});
+address.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { if (sugCount) hideSuggestions(); else address.blur(); return; }
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && sugCount) {
+    e.preventDefault();
+    sugSel = e.key === 'ArrowDown' ? Math.min(sugCount - 1, sugSel + 1) : Math.max(-1, sugSel - 1);
+    api.send('suggestSelect', sugSel);
+  }
+});
+$('#addressForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  closeOverlays();
+  if (sugCount && sugSel > -1) api.send('suggestPick', sugSel);
+  else { api.send('navigate', address.value); hideSuggestions(); }
+  sugCount = 0; sugSel = -1;
+  address.blur();
+});
+
+$('#bookmarksBar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-url]');
+  if (b) { closeOverlays(); api.send('navigate', b.dataset.url); }
+});
+$('#bookmarksBar').addEventListener('auxclick', (e) => {
+  const b = e.target.closest('[data-url]');
+  if (b && e.button === 1) api.send('newTab', b.dataset.url);
+});
+
+/* ---------------- find in page ---------------- */
+const findInput = $('#findInput');
+findInput.addEventListener('input', () => api.send('findText', findInput.value));
+findInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') api.send('findNext', findInput.value);
+  if (e.key === 'Escape') closeFind();
+});
+$('#findClose').onclick = closeFind;
+function closeFind() {
+  $('#findBar').hidden = true; findInput.value = ''; api.send('findText', '');
+  document.body.classList.remove('finding'); api.send('findOpen', false);
+}
+
+/* ---------------- menu & panels ----------------
+   The web page is a native view drawn above this UI, so while a menu or panel
+   is open we ask the main process to hide it ('panel', true). */
+function toggleMenu() {
+  const m = $('#menu');
+  if (m.hidden) { m.hidden = false; api.send('panel', true); }
+  else closeOverlays();
+}
+$('#menu').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  $('#menu').hidden = true;
+  if (b.dataset.panel) { api.send('panel', false); return api.send('openPage', b.dataset.panel); }
+  api.send('panel', false);
+  api.send(b.dataset.act);
+});
+
+function togglePanel(kind) { if (pageTabKind) return api.send('openPage', kind); panelKind === kind ? closeOverlays() : openPanel(kind); }
+
+async function openPanel(kind) {
+  panelKind = kind;
+  $('#menu').hidden = true;
+  $('#panel').hidden = false;
+  $('#panelTitle').textContent = { history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', extensions: 'Extensions' }[kind];
+  $('#panelClear').hidden = kind !== 'history';
+  $('#panelSearch').hidden = kind === 'downloads' || kind === 'settings' || kind === 'extensions';
+  api.send('panel', true);
+  if (kind === 'extensions') { extList = await api.getExtensions(); return renderExtensions(); }
+  if (kind === 'settings') { settingsMeta = await api.getSettings(); applySettings(settingsMeta.settings); return; }
+  panelData = await api.getData();
+  renderPanel();
+}
+let panelData = { history: [], bookmarks: [] };
+
+function closeOverlays() {
+  const wasOpen = !$('#menu').hidden || !$('#panel').hidden;
+  $('#menu').hidden = true; $('#panel').hidden = true; panelKind = null; $('#panelSearch').value = '';
+  if (wasOpen) api.send('panel', false);
+}
+$('#panelClose').onclick = () => { if (pageTabKind) api.send('closeTab'); else closeOverlays(); };
+$('#panelSearch').addEventListener('input', renderPanel);
+$('#panelClear').onclick = async () => {
+  if (!confirm('Clear all browsing history?')) return;
+  api.send('clearHistory');
+  panelData.history = [];
+  renderPanel();
+};
+
+const fmtSize = (b) => !b ? '' : b < 1e6 ? (b / 1e3).toFixed(0) + ' KB' : b < 1e9 ? (b / 1e6).toFixed(1) + ' MB' : (b / 1e9).toFixed(2) + ' GB';
+
+function renderPanel() {
+  const q = $('#panelSearch').value.toLowerCase();
+  const match = (x) => !q || (x.title || '').toLowerCase().includes(q) || x.url.toLowerCase().includes(q);
+  const body = $('#panelBody');
+
+  if (panelKind === 'history') {
+    const items = panelData.history.filter(match);
+    if (!items.length) { body.innerHTML = '<div class="empty">No history yet</div>'; return; }
+    let html = '', lastDay = '';
+    for (const h of items) {
+      const d = new Date(h.time);
+      const day = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+      if (day !== lastDay) { html += `<div class="day">${day}</div>`; lastDay = day; }
+      html += `<div class="row"><span class="time">${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+        <img src="${esc(faviconFor(h.url))}" width="16" height="16">
+        <div class="main" data-open="${esc(h.url)}"><div class="t">${esc(h.title)}</div><div class="u">${esc(h.url)}</div></div></div>`;
+    }
+    body.innerHTML = html;
+  }
+
+  if (panelKind === 'bookmarks') {
+    const items = (state.bookmarks || []).filter(match);
+    body.innerHTML = items.length ? items.map(b => `<div class="row">
+        <img src="${esc(faviconFor(b.url))}" width="16" height="16">
+        <div class="main" data-open="${esc(b.url)}"><div class="t">${esc(b.title)}</div><div class="u">${esc(b.url)}</div></div>
+        <button class="act" data-unbookmark="${esc(b.url)}">Remove</button></div>`).join('')
+      : '<div class="empty">No bookmarks yet — press Ctrl+D on any page</div>';
+  }
+
+  if (panelKind === 'downloads') {
+    body.innerHTML = downloads.length ? downloads.map(d => {
+      const pct = d.total ? Math.round(d.received / d.total * 100) : 0;
+      const status = d.state === 'progressing' ? `${fmtSize(d.received)} of ${fmtSize(d.total) || '?'}`
+        : d.state === 'completed' ? fmtSize(d.received) : d.state === 'cancelled' ? 'Cancelled' : 'Failed';
+      return `<div class="row"><div class="main" ${d.state === 'completed' ? `data-file="${d.id}"` : ''}>
+          <div class="t">${esc(d.name)}</div><div class="u">${status}</div>
+          ${d.state === 'progressing' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+          ${d.state === 'completed' ? `<button class="act" data-show="${d.id}">Show in folder</button>` : ''}</div>`;
+    }).join('') : '<div class="empty">No downloads this session</div>';
+  }
+}
+
+$('#panelBody').addEventListener('click', (e) => {
+  const open = e.target.closest('[data-open]');
+  const un = e.target.closest('[data-unbookmark]');
+  const file = e.target.closest('[data-file]');
+  const show = e.target.closest('[data-show]');
+  if (un) return api.send('removeBookmark', un.dataset.unbookmark);
+  if (show) return api.send('showDownload', +show.dataset.show);
+  if (file) return api.send('openDownload', +file.dataset.file);
+  if (open) { const url = open.dataset.open; closeOverlays(); api.send('navigate', url); }
+});
+
+/* ---------------- keyboard shortcuts while the UI has focus ---------------- */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (!$('#menu').hidden || !$('#panel').hidden)) return closeOverlays();
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod || e.altKey || e.key === 'F5' || e.key === 'F12') {
+    // let the text fields keep normal editing shortcuts
+    if (mod && ['a', 'c', 'v', 'x', 'z', 'y'].includes(e.key.toLowerCase())) return;
+    api.key({ type: 'keyDown', key: e.key, control: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, alt: e.altKey });
+  }
+});
+
+// broken favicons: hide instead of showing a broken-image icon (CSP forbids inline onerror)
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+
+/* ---------------- Settings ---------------- */
+let settingsMeta = null;
+const THEMES = [
+  ['dark', 'Dark'], ['light', 'Light'], ['glass', 'Liquid Glass'], ['system', 'Match System']
+];
+const ACCENTS = { amber: '#f5b942', blue: '#4c8dff', purple: '#a07bff', green: '#3ecf8e', pink: '#ff6fae' };
+const toggle = (key, on) => `<label class="switch"><input type="checkbox" data-bool="${key}" ${on ? 'checked' : ''}><i></i></label>`;
+const seg = (key, opts, val) => `<div class="seg">${opts.map(([v, l]) =>
+  `<button data-set="${key}" data-val="${v}" class="${String(val) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const set = (title, desc, control, cls = '') =>
+  `<div class="set ${cls}"><div class="lbl"><b>${title}</b>${desc ? `<span>${desc}</span>` : ''}</div>${control}</div>`;
+
+function renderSettings() {
+  if (!settingsMeta) return;
+  const s = settings, info = settingsMeta.info, engines = settingsMeta.engines;
+  const body = $('#panelBody');
+  const scroll = body.scrollTop;
+  const glassNote = s.platform === 'linux'
+    ? 'Linux has no native window blur, so Liquid Glass uses a painted backdrop.'
+    : s.platform === 'win32' ? 'Uses Windows 11 Acrylic blur. Older Windows versions show a painted backdrop.'
+    : 'Uses native macOS window blur, so your desktop shows through.';
+
+  body.innerHTML = `<div class="settings">
+    <h3>Appearance</h3>
+    <div class="card">
+      <div class="set col"><div class="lbl"><b>Theme</b></div>
+        <div class="themes">${THEMES.map(([v, l]) => `<button class="theme-opt ${s.theme === v ? 'on' : ''}" data-set="theme" data-val="${v}">
+          <div class="pv pv-${v}"></div>${l}</button>`).join('')}</div>
+      </div>
+      ${s.theme === 'glass' ? set('Glass style', glassNote,
+        seg('glassStyle', [['clear', 'Clear'], ['frosted', 'Frosted'], ['tinted', 'Tinted']], s.glassStyle)) : ''}
+      ${set('Tab layout', 'Show tabs across the top, or as a vertical list on the left or right.',
+        seg('tabLayout', [['top', 'Top'], ['left', 'Left'], ['right', 'Right']], s.tabLayout || 'top'))}
+      ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Vertical tab width', '',
+        seg('verticalTabsWidth', [[200, 'Narrow'], [240, 'Medium'], [300, 'Wide']], Number(s.verticalTabsWidth) || 240)) +
+        set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
+      ${set('Accent color', 'Used for highlights, toggles and the active address bar.',
+        `<div class="swatches">${Object.entries(ACCENTS).map(([k, c]) =>
+          `<button class="sw ${s.accent === k ? 'on' : ''}" title="${k}" data-set="accent" data-val="${k}" style="background:${c}"></button>`).join('')}</div>`)}
+      ${set('Show bookmarks bar', '', toggle('showBookmarks', s.showBookmarks))}
+    </div>
+
+    <h3>Search &amp; start</h3>
+    <div class="card">
+      ${set('Default browser', settingsMeta.defaultBrowser ? 'Open Page is your default browser.' : 'Open links from other apps in Open Page.',
+        settingsMeta.defaultBrowser ? '<span class="note">✓ Default</span>' : '<button class="btn" id="defaultBtn">Make default</button>')}
+      ${set('Search engine', 'Used by the address bar and the start page.',
+        `<select class="sel" data-select="search">${Object.entries(engines).map(([k, n]) =>
+          `<option value="${k}" ${s.search === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
+      ${set('New tabs open', 'What you see when you press + or ⌘T / Ctrl+T.',
+        seg('newTabPage', [['start', 'Start page'], ['blank', 'Blank page'], ['home', 'Home page']], s.newTabPage || 'start'))}
+      ${set('Home page', 'Opens when Open Page starts and when you press the Home button. Leave empty to use the start page.',
+        `<input class="txt" data-text="homepage" placeholder="Open Page start page" value="${esc(s.homepage || '')}">`)}
+      ${set('Hide Google’s homepage sidebar', 'Removes the narrow strip down the left of google.com (logo, edit and settings buttons). Search results aren’t affected.',
+        toggle('hideGoogleSidebar', s.hideGoogleSidebar !== false))}
+      ${set('On startup', '', seg('startup', [['newtab', 'Open a new tab'], ['restore', 'Continue where I left off']], s.startup))}
+    </div>
+
+    <h3>Performance</h3>
+    <div class="card">
+      ${set('Memory Saver', 'Tabs you haven’t used for a while go to sleep to free up memory and battery. They reload when you click them.',
+        `<select class="sel" data-select="memorySaver">${[[0, 'Off'], [15, 'After 15 minutes'], [30, 'After 30 minutes'], [60, 'After 1 hour'], [120, 'After 2 hours']].map(([v, l]) =>
+          `<option value="${v}" ${Number(s.memorySaver) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${set('Preload pages', 'Connects to sites you’re about to visit while you type, so they open faster.', toggle('preload', s.preload))}
+      ${set('Page cache', `Saved copies of images and scripts make return visits faster. Using ${fmtSize(settingsMeta.cacheBytes) || '0 KB'} of up to 512 MB.`,
+        '<button class="ghost" id="clearCacheBtn">Clear cache</button>')}
+    </div>
+
+    <h3>Security</h3>
+    <div class="card">
+      ${set('Safe Browsing', `Warns you before opening known phishing and malware sites. ${settingsMeta.shield.securityReady ? 'Lists updated ' + esc(ago(settingsMeta.shield.securityUpdated)) + '.' : 'Lists download automatically when you’re online.'}`, toggle('safeBrowsing', s.safeBrowsing))}
+      ${set('Download protection', 'Asks before keeping files that can run programs (.exe, .dmg, .pkg, scripts…).', toggle('downloadProtection', s.downloadProtection))}
+      ${set('Secure DNS', 'Encrypts the lookups that turn site names into addresses, so your network can’t see or change them.',
+        `<select class="sel" data-select="secureDns">${[['automatic', 'Automatic (recommended)'], ['cloudflare', 'Cloudflare'], ['google', 'Google'], ['quad9', 'Quad9 (blocks malware)'], ['off', 'Off']].map(([v, l]) =>
+          `<option value="${v}" ${s.secureDns === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${set('Page Shield filter lists', `EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters. ${settingsMeta.shield.adsUpdated ? 'Updated ' + esc(ago(settingsMeta.shield.adsUpdated)) + '.' : ''}`,
+        '<button class="ghost" id="filtersBtn">Update now</button>')}
+    </div>
+
+    <h3>Privacy &amp; security</h3>
+    <div class="card">
+      ${set('Page Shield', 'Block ads and trackers on every page.', toggle('adblock', s.adblock))}
+      ${set('Block third-party cookies', 'Stops other sites tracking you across the web. A few sites with embedded logins may need this off.', toggle('blockThirdPartyCookies', s.blockThirdPartyCookies))}
+      ${set('Send "Do Not Track" and Global Privacy Control', 'Asks websites not to sell or share your data.', toggle('gpc', s.gpc))}
+      ${set('HTTPS-Only mode', 'Always try the secure version of a site first. Falls back automatically if a site has no HTTPS.', toggle('httpsOnly', s.httpsOnly))}
+      ${set('Check spelling', 'Underline misspelled words in text boxes. Right-click for suggestions.', toggle('spellcheck', s.spellcheck))}
+      <div class="set col"><div class="lbl"><b>Clear browsing data</b><span>Private windows never save any of this.</span></div>
+        <div style="display:flex;align-items:center;gap:16px;justify-content:space-between">
+          <div class="chk">
+            <label><input type="checkbox" data-clear="history" checked> History</label>
+            <label><input type="checkbox" data-clear="cookies" checked> Cookies &amp; site data</label>
+            <label><input type="checkbox" data-clear="cache" checked> Cached files</label>
+            <label><input type="checkbox" data-clear="downloads"> Download list</label>
+          </div>
+          <button class="btn" id="clearBtn">Clear now</button>
+        </div>
+      </div>
+    </div>
+
+    <h3>Site permissions</h3>
+    <div class="card">
+      ${settingsMeta.permissions.length ? settingsMeta.permissions.map(pm => set(
+          esc(pm.origin.replace(/^https?:\/\//, '')),
+          `${pm.value === 'allow' ? 'Allowed' : 'Blocked'}: ${esc(pm.label || pm.key)}`,
+          `<button class="ghost" data-unperm="${esc(pm.origin)}" data-key="${esc(pm.key)}">Reset</button>`)).join('')
+        : set('No saved permissions yet', 'When a site asks for your camera, microphone, location, notifications or screen, your answer shows up here.', '')}
+    </div>
+
+    <h3>Downloads &amp; pages</h3>
+    <div class="card">
+      ${set('Download location', `<span class="path">${esc(s.downloadDir || info.defaultDownloadDir)}</span>`,
+        `<button class="ghost" id="dirBtn">Change…</button>`)}
+      ${set('Ask where to save each file', '', toggle('askDownload', s.askDownload))}
+      ${set('Default page zoom', '',
+        `<select class="sel" data-select="defaultZoom">${[75, 90, 100, 110, 125, 150, 175, 200].map(z =>
+          `<option value="${z}" ${Number(s.defaultZoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}</select>`)}
+    </div>
+
+    <h3>About</h3>
+    <div class="card">
+      ${set('Open Page ' + esc(info.version), `Chromium ${esc(info.chromium)} · Electron ${esc(info.electron)}`, '')}
+      ${set('Protected video (Widevine DRM)', esc(info.widevine), '')}
+      ${updateRow()}
+    </div>
+  </div>`;
+  body.scrollTop = scroll;
+}
+
+function ago(iso) {
+  if (!iso) return 'never';
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (m < 2) return 'just now';
+  if (m < 60) return m + ' minutes ago';
+  const h = Math.round(m / 60);
+  if (h < 48) return h + ' hour' + (h === 1 ? '' : 's') + ' ago';
+  return Math.round(h / 24) + ' days ago';
+}
+function updateRow() {
+  const u = settingsMeta.update || {};
+  const btn = u.status === 'ready' ? '<button class="btn" id="updInstall">Restart to update</button>'
+    : u.status === 'available' ? '<button class="btn" id="updInstall">Download</button>'
+    : u.feed ? '<button class="ghost" id="updCheck">Check now</button>' : '';
+  return set('Updates', esc(u.message || 'Automatic updates are not set up for this build.'), btn);
+}
+api.on('update', (u) => { if (settingsMeta) { settingsMeta.update = u; if (panelKind === 'settings') renderSettings(); } });
+
+function toast(msg) {
+  const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: msg });
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 1800);
+}
+
+const panelBody = $('#panelBody');
+panelBody.addEventListener('click', async (e) => {
+  if (panelKind !== 'settings') return;
+  const b = e.target.closest('[data-set]');
+  if (b) {
+    const val = ['defaultZoom', 'verticalTabsWidth'].includes(b.dataset.set) ? Number(b.dataset.val) : b.dataset.val;
+    await api.setSetting(b.dataset.set, val);
+    return;
+  }
+  const un = e.target.closest('[data-unperm]');
+  if (un) { settingsMeta.permissions = await api.removePermission(un.dataset.unperm, un.dataset.key); renderSettings(); return; }
+  if (e.target.closest('#defaultBtn')) {
+    const ok = await api.makeDefaultBrowser();
+    settingsMeta = await api.getSettings(); renderSettings();
+    toast(ok ? 'Open Page is now your default browser' : (api.platform === 'win32' ? 'Choose Open Page in Windows Settings' : 'Confirm the change in the system dialog'));
+    return;
+  }
+  if (e.target.closest('#clearCacheBtn')) { await api.clearData({ cache: true }); settingsMeta = await api.getSettings(); renderSettings(); toast('Cache cleared'); return; }
+  if (e.target.closest('#filtersBtn')) {
+    const b = e.target.closest('#filtersBtn'); b.disabled = true; b.textContent = 'Updating…';
+    const st = await api.refreshFilters(); settingsMeta = await api.getSettings(); renderSettings();
+    toast(st && st.error ? st.error : 'Filter lists updated'); return;
+  }
+  if (e.target.closest('#updCheck')) { settingsMeta.update = await api.checkUpdates(); renderSettings(); return; }
+  if (e.target.closest('#updInstall')) { api.installUpdate(); return; }
+  if (e.target.closest('#dirBtn')) {
+    const dir = await api.chooseDownloadDir();
+    if (dir) { settingsMeta = await api.getSettings(); applySettings(settingsMeta.settings); }
+    return;
+  }
+  if (e.target.closest('#clearBtn')) {
+    const what = {};
+    panelBody.querySelectorAll('[data-clear]').forEach(c => { what[c.dataset.clear] = c.checked; });
+    if (!Object.values(what).some(Boolean)) return;
+    await api.clearData(what);
+    toast('Browsing data cleared');
+  }
+});
+panelBody.addEventListener('change', async (e) => {
+  if (panelKind !== 'settings') return;
+  const el = e.target;
+  if (el.dataset.bool) await api.setSetting(el.dataset.bool, el.checked);
+  else if (el.dataset.select) await api.setSetting(el.dataset.select, ['defaultZoom', 'memorySaver'].includes(el.dataset.select) ? Number(el.value) : el.value);
+  else if (el.dataset.text) { await api.setSetting(el.dataset.text, el.value); toast('Home page saved'); }
+});
+panelBody.addEventListener('keydown', (e) => {
+  if (e.target.dataset && e.target.dataset.text && e.key === 'Enter') e.target.blur();
+});
+
+// initial look
+api.getSettings().then((m) => { settingsMeta = m; applySettings(m.settings); });
+
+/* ---------------- Extensions ---------------- */
+let extList = [];
+function renderExtensions() {
+  const body = $('#panelBody');
+  const rows = extList.map(e => set(
+    `${esc(e.name)} <span class="note">${esc(e.version)}</span>`,
+    esc(e.description).slice(0, 160),
+    `${e.options ? `<button class="ghost" data-extopt="${esc(e.options)}">Options</button>` : ''}
+     <button class="ghost" data-extrm="${esc(e.id)}">Remove</button>`)).join('');
+  body.innerHTML = `<div class="settings">
+    <div class="card">
+      ${set('Chrome Web Store', 'Add extensions straight from Google’s store. Click “Add to Chrome” on any extension page.',
+        '<button class="btn" id="storeBtn">Open Web Store</button>')}
+    </div>
+    <h3>Installed (${extList.length})</h3>
+    <div class="card">${rows || set('No extensions yet', 'Popular picks: uBlock Origin Lite, Dark Reader, Bitwarden, Grammarly, Google Translate.', '')}</div>
+    <p class="note" style="margin:14px 6px">Extension buttons appear in the toolbar next to Page Shield. Most extensions work; a few that depend on Chrome-only features may not. Private windows run without extensions.</p>
+  </div>`;
+}
+api.on('extensions', (list) => { extList = list; if (panelKind === 'extensions') renderExtensions(); });
+$('#panelBody').addEventListener('click', async (e) => {
+  if (panelKind !== 'extensions') return;
+  if (e.target.closest('#storeBtn')) { closeOverlays(); api.send('webStore'); return; }
+  const rm = e.target.closest('[data-extrm]');
+  if (rm) { extList = await api.removeExtension(rm.dataset.extrm); renderExtensions(); return; }
+  const opt = e.target.closest('[data-extopt]');
+  if (opt) { closeOverlays(); api.send('openExtensionPage', opt.dataset.extopt); }
+});
+
+/* ---------------- update notice ---------------- */
+// A green "Update" pill in the toolbar (web pages are drawn over the rest of this UI, so it lives in the toolbar).
+function showUpdate(u) {
+  const ready = u && u.status === 'ready', avail = u && u.status === 'available';
+  $('#updDot').hidden = !(ready || avail);
+  const pill = $('#updPill');
+  pill.hidden = !(ready || avail);
+  if (ready) { pill.textContent = 'Update'; pill.title = `Open Page ${u.version} is ready — restart to finish updating (your tabs reopen)`; }
+  if (avail) { pill.textContent = 'Update'; pill.title = `Open Page ${u.version} is available — click to download`; }
+  const mi = $('#menuUpdate');
+  mi.hidden = !(ready || avail);
+  if (ready) mi.textContent = `Restart to update to ${u.version}`;
+  if (avail) mi.textContent = `Download Open Page ${u.version}`;
+}
+$('#menuUpdate').addEventListener('click', () => { closeOverlays(); api.installUpdate(); });
+$('#updPill').addEventListener('click', () => api.installUpdate());
+api.on('update', showUpdate);
+api.getUpdate().then(showUpdate);
+
+/* ---------------- docked side panel ---------------- */
+api.on('panelWidth', (w) => document.documentElement.style.setProperty('--panel-w', (w || 0) + 'px'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panelKind && !pageTabKind) closeOverlays(); });
+
+/* ---------------- full-page tabs (Settings, History, Bookmarks, Downloads, Extensions) ---------------- */
+let pageTabKind = null;
+api.on('pageTab', (kind) => {
+  if (kind) {
+    const fresh = pageTabKind !== kind || $('#panel').hidden;
+    pageTabKind = kind;
+    document.body.classList.add('panel-full');
+    if (fresh) openPanel(kind);
+  } else if (pageTabKind) {
+    pageTabKind = null;
+    document.body.classList.remove('panel-full');
+    closeOverlays();
+  }
+});
