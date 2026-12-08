@@ -131,7 +131,8 @@ function openPageTab(state, kind) {
   const existing = state.tabs.find(t => pageKindOf(t.url) === kind);
   if (existing) return activateTab(state, existing.id);
   const t = activeTab(state);
-  const replace = t && isNewtab(t.url) && !t.loading;          // reuse an empty new tab, like Chrome
+  // Reuse an empty new tab, like Chrome — except with side tabs, where these pages open on their own and close when you leave.
+  const replace = t && t.view && isNewtab(t.url) && !t.loading && !verticalTabs();
   const url = `${BLANK_BASE}?page=${kind}&theme=${effectiveTheme()}`;
   if (replace) { t.url = url; t.title = PAGE_KINDS[kind]; t.view.webContents.loadURL(url); layout(state); sync(state); return; }
   const nt = createTab(state, url, { index: t ? state.tabs.indexOf(t) + 1 : undefined });
@@ -665,6 +666,8 @@ function activateTab(state, id) {
   const next = state.tabs.find(t => t.id === id);
   if (!next) return;
   const prev = activeTab(state);
+  // With side tabs, Settings / History / Bookmarks etc. aren't kept in the tab list: leaving one closes it.
+  if (prev && prev !== next && verticalTabs() && pageKindOf(prev.url)) setImmediate(() => { if (state.tabs.includes(prev) && prev.id !== state.activeId) closeTab(state, prev.id); });
   if (!state.isPrivate && next.spaceId !== state.spaceId) state.spaceId = next.spaceId;
   if (prev && prev !== next) { prev.lastActive = Date.now(); if (prev.view) state.win.contentView.removeChildView(prev.view); }
   if (state.htmlFullscreen && prev && prev !== next) exitHtmlFullscreen(state);
@@ -849,7 +852,7 @@ function sync(state) {
     profiles: profilesList(),
     tabs: spaceTabs(state).map(x => ({
       id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] || x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
-      favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping
+      favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping, page: !!pageKindOf(x.url)
     }))
   });
   if (t) state.win.setTitle(`${t.title} — Open Page${state.isPrivate ? ' (Private)' : ''}`);
@@ -988,7 +991,15 @@ function run(state, action, arg) {
     case 'newProfile': return newProfile(arg);
     case 'renameProfile': return arg && renameProfile(arg.id, arg.name);
     case 'deleteProfile': return deleteProfile(arg);
-    case 'moveTab': return moveTab(state, arg.id, arg.to);
+    case 'moveTab': {
+      if (arg && 'beforeId' in arg) {
+        const tab = state.tabs.find(t => t.id === arg.id); if (!tab) return;
+        const others = spaceTabs(state).filter(x => x !== tab);
+        const b = others.findIndex(x => x.id === arg.beforeId);
+        return moveTab(state, arg.id, b < 0 ? others.length : b);
+      }
+      return moveTab(state, arg.id, arg.to);
+    }
     case 'sidebarWidth': liveSideW = arg == null ? null : clampSideW(arg); return layoutAll();
     case 'tabMenu': return tabMenu(state, arg);
     case 'toggleMute': { const x = state.tabs.find(y => y.id === arg); if (x) { x.muted = !x.muted; if (x.view) x.view.webContents.setAudioMuted(x.muted); sync(state); } return; }

@@ -57,7 +57,8 @@ let vDrag = null, renderHeld = false;
 function renderTabs() {
   if (vDrag && vDrag.active) { renderHeld = true; return; }   // don't rebuild the list under a tab you're dragging
   if (document.body.classList.contains('vtabs')) {
-    const pinned = state.tabs.filter(t => t.pinned), rest = state.tabs.filter(t => !t.pinned);
+    const shown = state.tabs.filter(t => !t.page);   // Settings, History etc. open as pages, not as tabs in the side list
+    const pinned = shown.filter(t => t.pinned), rest = shown.filter(t => !t.pinned);
     $('#vtabs').innerHTML = (pinned.length ? `<div class="pinned-row">${pinned.map(t => tabHTML(t, true)).join('')}</div>` : '')
       + rest.map(t => tabHTML(t, true)).join('');
     $('#tabs').innerHTML = '';
@@ -255,10 +256,10 @@ function bindTabList(el, vertical) {
       document.body.classList.remove('tab-dragging'); el.classList.remove('drop-end');
       el.querySelectorAll('.tab').forEach(t => { t.classList.remove('dragging', 'drop-before'); t.style.transform = ''; });
       if (d.active && d.to != null) {
-        let to = d.to;
-        const from = state.tabs.findIndex(t => t.id === d.id);
-        if (from > -1 && to > from) to--;
-        if (to !== from) api.send('moveTab', { id: d.id, to });
+        // drop before the tab now at that spot (or at the end); main works out the exact position
+        const vis = [...el.querySelectorAll('.tab')].map(t => +t.dataset.id);
+        const beforeId = vis[d.to] === d.id ? vis[d.to + 1] : vis[d.to];
+        api.send('moveTab', { id: d.id, beforeId: beforeId == null ? null : beforeId });
       }
       if (renderHeld) { renderHeld = false; renderTabs(); }
     };
