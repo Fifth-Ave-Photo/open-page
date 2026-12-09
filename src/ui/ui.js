@@ -60,7 +60,7 @@ function tabHTML(t, vertical, row) {
   return `
     <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned && !row ? 'pinned' : ''} ${row ? 'in-folder' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="${vertical ? 'false' : 'true'}">
       ${t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}" draggable="false">` : '<span class="ph"></span>'}
-      ${showTitle ? `<span class="title">${esc(t.title || 'New Tab')}</span>` : ''}
+      ${showTitle ? `<span class="title" ${t.title ? 'translate="no"' : ''}>${esc(t.title || 'New Tab')}</span>` : ''}
       ${t.audible || t.muted ? `<button class="audio" data-mute="${t.id}" draggable="false" title="${t.muted ? 'Unmute tab' : 'Mute tab'}" aria-label="${t.muted ? 'Unmute tab' : 'Mute tab'}">${t.muted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
       ${t.pinned && !row ? '' : `<button class="x" data-close="${t.id}" draggable="false" title="Close tab" aria-label="Close tab">✕</button>`}
     </div>`;
@@ -79,7 +79,7 @@ function vtabsHTML() {
     const vis = f.collapsed ? kids.filter(t => t.id === state.activeId) : kids;
     return `<div class="vfolder ${f.collapsed ? '' : 'open'}" data-folder="${esc(f.id)}">
       <div class="fhead" data-fhead="${esc(f.id)}" title="${esc(f.name)} — click to ${f.collapsed ? 'open' : 'close'}, drag to move, right-click for options">
-        ${CHEV_SVG}${FOLDER_SVG}<span class="fname">${esc(f.name)}</span><span class="fcount">${kids.length || ''}</span>
+        ${CHEV_SVG}${FOLDER_SVG}<span class="fname" translate="no">${esc(f.name)}</span><span class="fcount">${kids.length || ''}</span>
         <button class="fmore" data-fmenu="${esc(f.id)}" title="Folder options" aria-label="Folder options">⋯</button></div>
       <div class="fkids">${vis.map(t => tabHTML(t, true, true)).join('')}${!f.collapsed && !kids.length ? '<div class="fempty" data-fempty="' + esc(f.id) + '">Drag tabs here</div>' : ''}</div>
     </div>`;
@@ -118,6 +118,11 @@ function renderToolbar() {
   const lock = $('#lock');
   lock.className = !t?.url || t.isError || t.page ? '' : t.url.startsWith('https:') ? 'secure' : 'insecure';
   lock.title = !t?.url || t.page ? '' : t.url.startsWith('https:') ? 'Secure connection' : 'Not secure';
+  const tr = state.translate, trb = $('#translate');
+  trb.hidden = !(tr && tr.show);
+  trb.classList.toggle('on', !!(tr && tr.on));
+  trb.classList.toggle('busy', !!(tr && tr.busy));
+  trb.title = tr && tr.busy ? 'Translating…' : tr && tr.on ? 'Translated — click to show the original or pick another language' : 'Translate this page';
   $('#star').classList.toggle('on', !!state.bookmarked);
   $('#star').disabled = !t?.url;
   $('#shield').classList.toggle('on', !!state.adblock);
@@ -130,7 +135,7 @@ function renderToolbar() {
 function renderBookmarks() {
   const bar = $('#bookmarksBar');
   bar.innerHTML = state.bookmarks.length
-    ? state.bookmarks.map(b => `<button class="bm" data-url="${esc(b.url)}" title="${esc(b.url)}">
+    ? state.bookmarks.map(b => `<button class="bm" translate="no" data-url="${esc(b.url)}" title="${esc(b.url)}">
         <img src="${esc(faviconFor(b.url))}">${esc(b.title)}</button>`).join('')
     : `<span class="bm-empty">Press ${api.platform === 'darwin' ? '⌘D' : 'Ctrl+D'} or the ☆ to bookmark a page · right-click here to add one</span>`;
 }
@@ -230,7 +235,7 @@ function applyBrowserColor(color, tint, theme) {
 function colorPicker(pick, current, cls) {
   const custom = /^#[0-9a-f]{6}$/i.test(current || '');
   return Object.entries(PALETTE).map(([k, c]) =>
-      `<button class="${cls} ${current === k ? 'on' : ''}" data-pick="${esc(pick)}" data-color="${k}" style="--c:${c}" title="${k[0].toUpperCase() + k.slice(1)}" aria-label="${k}"></button>`).join('') +
+      `<button class="${cls} ${current === k ? 'on' : ''}" data-pick="${esc(pick)}" data-color="${k}" style="--c:${c}" title="${k[0].toUpperCase() + k.slice(1)}" aria-label="${k[0].toUpperCase() + k.slice(1)}"></button>`).join('') +
     `<label class="${cls} wheel ${custom ? 'on' : ''}" title="Pick any color" style="--c:${custom ? current : 'transparent'}"><input type="color" data-pick="${esc(pick)}" value="${custom ? current : colorHex(current)}" aria-label="Pick any color"></label>`;
 }
 const curSpace = () => (state.spaces || []).find(x => x.id === state.spaceId);
@@ -242,11 +247,11 @@ function renderSpaces() {
   const btn = $('#spaceBtn');
   btn.hidden = !on;
   if (on) {
-    btn.querySelector('span').textContent = sp.name;
+    btn.querySelector('span').textContent = sp.name; btn.querySelector('span').translate = false;
     btn.title = `${sp.name} · ${sp.profileName} profile — click to switch blocks (${navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+'}1–9)`;
   }
   $('#sbSpace').hidden = !on;
-  if (on) $('#sbSpace').innerHTML = `<i></i><b>${esc(sp.name)}</b>${(state.profiles || []).length > 1 && sp.profileName !== sp.name ? `<span>${esc(sp.profileName)}</span>` : ''}<button class="sb-more" data-spmenu title="Block options — rename, color, profile, delete" aria-label="Block options">⋯</button>`;
+  if (on) $('#sbSpace').innerHTML = `<i></i><b translate="no">${esc(sp.name)}</b>${(state.profiles || []).length > 1 && sp.profileName !== sp.name ? `<span translate="no">${esc(sp.profileName)}</span>` : ''}<button class="sb-more" data-spmenu title="Block options — rename, color, profile, delete" aria-label="Block options">⋯</button>`;
   $('#sbSpaces').hidden = !on;
   if (on) $('#sbSpaces').innerHTML = list.map((x, i) => `<button class="sp-dot ${x.id === state.spaceId ? 'on' : ''}" data-space="${esc(x.id)}"
       style="--c:${colorHex(x.color)}" title="${esc(x.name)} (${esc(x.profileName)})${i < 9 ? ' — ' + (navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+') + (i + 1) : ''}">${esc((x.name || '?').trim().charAt(0).toUpperCase())}</button>`).join('')
@@ -471,6 +476,7 @@ $('#forward').onclick = () => api.send('forward');
 $('#reload').onclick = () => api.send(active()?.loading ? 'stop' : 'reload');
 $('#home').onclick = () => { closeOverlays(); api.send('home'); };
 $('#star').onclick = () => api.send('toggleBookmark');
+$('#translate').onclick = () => { closeOverlays(); api.send('translateMenu'); };
 $('#shield').onclick = () => api.send('shieldMenu');
 $('#dlBtn').onclick = () => togglePanel('downloads');
 $('#menuBtn').onclick = () => {
@@ -616,11 +622,11 @@ function renderPanel() {
     let html = '', lastDay = '';
     for (const h of items) {
       const d = new Date(h.time);
-      const day = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+      const day = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'long', month: 'short', day: 'numeric' });
       if (day !== lastDay) { html += `<div class="day">${day}<button class="act sm" data-delday="${esc(d.toDateString())}">Delete this day</button></div>`; lastDay = day; }
-      html += `<div class="row hist"><span class="time">${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+      html += `<div class="row hist"><span class="time">${d.toLocaleTimeString(document.documentElement.lang || [], { hour: 'numeric', minute: '2-digit' })}</span>
         <img src="${esc(faviconFor(h.url))}" width="16" height="16">
-        <div class="main" data-open="${esc(h.url)}"><div class="t">${esc(h.title)}</div><div class="u">${esc(h.url)}</div></div>
+        <div class="main" data-open="${esc(h.url)}" translate="no"><div class="t">${esc(h.title)}</div><div class="u">${esc(h.url)}</div></div>
         <button class="act x" title="Remove from history" data-delhist="${esc(h.url)}" data-time="${h.time}">✕</button></div>`;
     }
     body.innerHTML = html;
@@ -637,7 +643,7 @@ function renderPanel() {
       const i = all.indexOf(b);
       return `<div class="row bm-row" data-url="${esc(b.url)}">
         <img src="${esc(faviconFor(b.url))}" width="16" height="16">
-        <div class="main" data-open="${esc(b.url)}"><div class="t">${esc(b.title)}</div><div class="u">${esc(b.url)}</div></div>
+        <div class="main" data-open="${esc(b.url)}" translate="no"><div class="t">${esc(b.title)}</div><div class="u">${esc(b.url)}</div></div>
         <button class="act x" title="Move up" data-bmmove="-1" ${i === 0 || q ? 'disabled' : ''}>↑</button>
         <button class="act x" title="Move down" data-bmmove="1" ${i === all.length - 1 || q ? 'disabled' : ''}>↓</button>
         <button class="act" data-bmedit>Edit</button>
@@ -652,7 +658,7 @@ function renderPanel() {
       const status = d.state === 'progressing' ? `${fmtSize(d.received)} of ${fmtSize(d.total) || '?'}`
         : d.state === 'completed' ? fmtSize(d.received) : d.state === 'cancelled' ? 'Cancelled' : 'Failed';
       return `<div class="row"><div class="main" ${d.state === 'completed' ? `data-file="${d.id}"` : ''}>
-          <div class="t">${esc(d.name)}</div><div class="u">${status}</div>
+          <div class="t" translate="no">${esc(d.name)}</div><div class="u">${status}</div>
           ${d.state === 'progressing' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
           ${d.state === 'completed' ? `<button class="act" data-show="${d.id}">Show in folder</button>` : ''}</div>`;
     }).join('') : '<div class="empty">No downloads this session</div>';
@@ -736,6 +742,9 @@ function renderSettings() {
 
     <h3>Appearance</h3>
     <div class="card">
+      ${set('Language', 'The language for menus, settings and Open Page’s own pages. Websites are also asked for this language.',
+        `<select class="sel" data-select="language" translate="no">${[['auto', `${window.opT ? window.opT('Automatic') : 'Automatic'} (${(settingsMeta.languages || {})[settingsMeta.systemLanguage] || 'English'})`], ...Object.entries(settingsMeta.languages || { en: 'English' })].map(([v, l]) =>
+          `<option value="${v}" ${(s.language || 'auto') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`)}
       <div class="set col"><div class="lbl"><b>Theme</b></div>
         <div class="themes">${THEMES.map(([v, l]) => `<button class="theme-opt ${s.theme === v ? 'on' : ''}" data-set="theme" data-val="${v}">
           <div class="pv pv-${v}"></div>${l}</button>`).join('')}</div>

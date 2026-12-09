@@ -1,0 +1,592 @@
+1|Nouvel onglet
+2|Nouvel onglet
+3|Nouvel onglet ({key})
+4|Fermer l’onglet
+5|Fermer
+6|Couper le son de l’onglet
+7|Réactiver le son de l’onglet
+8|Retour ({key})
+9|Avancer ({key})
+10|Actualiser ({key})
+11|Accueil
+12|Menu
+13|Onglets
+14|Bloqueur de publicités
+15|Connexion
+16|Téléchargements
+17|Connexion sécurisée
+18|Non sécurisé
+19|Ajouter cette page aux favoris ({key})
+20|Rechercher avec {engine} ou saisir une URL
+21|Rechercher dans la page
+22|Rechercher
+23|Rechercher dans les paramètres
+24|Sections des paramètres
+25|Le bloqueur de publicités est désactivé. Cliquez pour les options.
+26|Bloqueur de publicités : {n} publicités et traqueurs bloqués sur cette page. Cliquez pour les options.
+27|Les publicités sont autorisées sur ce site. Cliquez pour les options.
+28|Appuyez sur {key} ou sur ☆ pour ajouter une page aux favoris · clic droit ici pour en ajouter une
+29|Déplier les onglets ({key})
+30|Replier les onglets ({key})
+31|Faites glisser pour redimensionner · double-clic pour réinitialiser
+32|Nouveau dossier
+33|Options du dossier
+34|Faites glisser des onglets ici
+35|Déposez ici pour épingler
+36|{name} — cliquez pour ouvrir, faites glisser pour déplacer, clic droit pour les options
+37|{name} — cliquez pour fermer, faites glisser pour déplacer, clic droit pour les options
+38|{name} (en veille)
+39|Blocs — cliquez pour changer ({key})
+40|{name} · profil {profile} — cliquez pour changer de bloc ({key})
+41|Options du bloc — renommer, couleur, profil, supprimer
+42|Options du bloc
+43|Créer un bloc
+44|Mettre à jour
+45|Mise à jour disponible
+46|Relancer pour mettre à jour
+47|Open Page {v} est téléchargé — relancez pour terminer (vos onglets se rouvrent)
+48|Open Page {v} est disponible — cliquez pour le voir et mettre à jour
+49|Redémarrer pour passer à la version {v}
+50|Télécharger Open Page {v}
+51|Menu d’Open Page
+52|Fermer le menu
+53|Nouvelle fenêtre
+54|Nouvelle fenêtre privée
+55|Rouvrir l’onglet fermé
+56|Historique
+57|Favoris
+58|Extensions
+59|Chrome Web Store
+60|Effacer les données de navigation…
+61|Imprimer…
+62|Enregistrer la page sous…
+63|Zoom
+64|Zoom avant
+65|Zoom arrière
+66|Outils de développement
+67|Paramètres
+68|Signaler un problème…
+69|À propos d’Open Page
+70|Version {v}
+71|Relancer pour passer à la version {v}
+72|Passer à la version {v}
+73|Signaler un problème
+74|Effacer l’historique
+75|Cliquez à nouveau pour tout effacer
+76|Aucun historique pour l’instant
+77|Aujourd’hui
+78|Supprimer cette journée
+79|Supprimer de l’historique
+80|+ Ajouter un favori
+81|Ajouter la page actuelle
+82|1 favori · affiché dans la barre de favoris dans cet ordre
+83|{n} favoris · affichés dans la barre de favoris dans cet ordre
+84|Monter
+85|Descendre
+86|Modifier
+87|Supprimer
+88|Aucun favori correspondant
+89|Aucun favori pour l’instant. Ajoutez-en un ci-dessus ou appuyez sur {key} sur n’importe quelle page.
+90|Modifier le favori
+91|Ajouter un favori
+92|Nom
+93|Adresse
+94|Mon site préféré
+95|Saisissez une adresse web, par exemple example.com
+96|Annuler
+97|Enregistrer
+98|Favori enregistré
+99|Favori ajouté
+100|{done} sur {total}
+101|Annulé
+102|Échec
+103|Afficher dans le dossier
+104|Aucun téléchargement dans cette session
+105|Mises à jour
+106|Apparence
+107|Recherche et démarrage
+108|Performances
+109|Sécurité
+110|Confidentialité et sécurité
+111|Autorisations des sites
+112|Téléchargements et pages
+113|Effacer les données et réinitialiser
+114|À propos
+115|Blocs et profils
+116|Aucun paramètre ne correspond à « {q} »
+117|Version {v} · <a href="#" data-open-about="">À propos d’Open Page</a>
+118|Télécharger les mises à jour automatiquement
+119|Désactivé : Open Page vous prévient quand une mise à jour est disponible et attend que vous cliquiez sur Mettre à jour. Activé : elle se télécharge en arrière-plan et vous choisissez toujours quand relancer.
+120|Langue
+121|La langue des menus, des paramètres et des pages d’Open Page. Les sites web sont aussi invités à utiliser cette langue.
+122|Automatique
+123|Thème
+124|Sombre
+125|Clair
+126|Verre liquide
+127|Comme le système
+128|Style de verre
+129|Linux n’a pas de flou de fenêtre natif, donc Verre liquide utilise un arrière-plan peint.
+130|Utilise le flou acrylique de Windows 11. Les versions plus anciennes de Windows affichent un arrière-plan peint.
+131|Utilise le flou de fenêtre natif de macOS, pour que votre bureau soit visible en transparence.
+132|Transparent
+133|Dépoli
+134|Teinté
+135|Disposition des onglets
+136|Affichez les onglets en haut, ou en liste verticale à gauche ou à droite.
+137|En haut
+138|À gauche
+139|À droite
+140|Largeur des onglets verticaux
+141|Ou faites glisser le bord de la liste d’onglets avec la souris. Double-cliquez sur le bord pour réinitialiser.
+142|Étroit
+143|Moyen
+144|Large
+145|Icônes seules
+146|Réduit la liste des onglets aux seules icônes des sites. Raccourci : ⌘⇧E / Ctrl+Shift+E.
+147|Couleur du navigateur
+148|Colorez tout le navigateur — barre d’outils, onglets, barre latérale et menus. Choisissez une couleur ou utilisez la roue pour n’importe quelle couleur.
+149|Aucune couleur
+150|Choisir n’importe quelle couleur
+151|Intensité de la couleur du navigateur
+152|Douce
+153|Forte
+154|Vive
+155|Couleur d’accent
+156|Utilisée pour les surlignages, les interrupteurs et la barre d’adresse active.
+157|Teinte de la barre latérale
+158|Quelle part de la couleur du bloc apparaît dans la liste latérale des onglets. Changez la couleur d’un bloc dans Blocs et profils, ou depuis son menu ⋯.
+159|Aucune
+160|Afficher la barre de favoris
+161|Ambre
+162|Orange
+163|Rouge
+164|Rose
+165|Rose vif
+166|Violet
+167|Mauve
+168|Indigo
+169|Bleu
+170|Bleu ciel
+171|Cyan
+172|Sarcelle
+173|Vert
+174|Citron vert
+175|Jaune
+176|Gris
+177|Utiliser les blocs
+178|Les blocs regroupent vos onglets en ensembles séparés, comme Travail et Personnel. Désactivez cette option pour garder tous les onglets dans une seule liste et masquer le bouton et le menu des blocs. Vos blocs sont conservés : en la réactivant, chaque onglet retrouve sa place.
+179|Blocs
+180|Chaque bloc est un ensemble d’onglets avec sa propre couleur. Changez avec les boutons de bloc, {keys}, ou en balayant latéralement la liste verticale des onglets.
+181|Nom du bloc
+182|Profil pour {name}
+183|Supprimer le bloc (ses onglets passent dans votre premier bloc)
+184|+ Créer un bloc
+185|Profils
+186|Un profil conserve ses propres identifiants, cookies et données de sites : vous pouvez ainsi être connecté à des comptes différents dans des blocs différents (par exemple Travail et Personnel). L’historique et les favoris sont partagés. Les extensions fonctionnent dans le profil principal.
+187|Nom du profil
+188|{n} blocs · profil principal
+189|1 bloc · profil principal
+190|{n} blocs
+191|1 bloc
+192|Supprimer ce profil ainsi que ses cookies et données de sites
+193|+ Nouveau profil
+194|Cliquez pour confirmer
+195|Supprime ses identifiants — cliquez à nouveau
+196|Navigateur par défaut
+197|Open Page est votre navigateur par défaut.
+198|Ouvrez dans Open Page les liens provenant d’autres applications.
+199|✓ Par défaut
+200|Définir par défaut
+201|Moteur de recherche
+202|Utilisé par la barre d’adresse et la page de démarrage.
+203|Les nouveaux onglets affichent
+204|Ce que vous voyez en appuyant sur + ou ⌘T / Ctrl+T.
+205|Page de démarrage
+206|Page vierge
+207|Page d’accueil
+208|S’ouvre au démarrage d’Open Page et quand vous appuyez sur le bouton Accueil. Laissez vide pour utiliser la page de démarrage.
+209|Page de démarrage d’Open Page
+210|Masquer la barre latérale de la page d’accueil de Google
+211|Supprime la fine bande à gauche de google.com (logo, boutons de modification et de paramètres). Les résultats de recherche ne sont pas concernés.
+212|Au démarrage
+213|Ouvrir un nouvel onglet
+214|Reprendre là où je m’étais arrêté
+215|Page d’accueil enregistrée
+216|Open Page est maintenant votre navigateur par défaut
+217|Choisissez Open Page dans les Paramètres Windows
+218|Confirmez le changement dans la fenêtre du système
+219|Économiseur de mémoire
+220|Les onglets inutilisés depuis un moment se mettent en veille pour libérer de la mémoire et de la batterie. Ils se rechargent quand vous cliquez dessus.
+221|Désactivé
+222|Après 15 minutes
+223|Après 30 minutes
+224|Après 1 heure
+225|Après 2 heures
+226|Précharger les pages
+227|Se connecte aux sites que vous allez visiter pendant que vous tapez, pour qu’ils s’ouvrent plus vite.
+228|Cache des pages
+229|Les copies enregistrées des images et des scripts accélèrent les visites suivantes. Utilise {size} sur 512 Mo maximum.
+230|Gérer…
+231|Navigation sécurisée
+232|Vous avertit avant d’ouvrir des sites connus pour l’hameçonnage et les logiciels malveillants. Listes mises à jour {when}.
+233|Vous avertit avant d’ouvrir des sites connus pour l’hameçonnage et les logiciels malveillants. Les listes se téléchargent automatiquement quand vous êtes en ligne.
+234|Protection des téléchargements
+235|Demande avant de conserver des fichiers capables d’exécuter des programmes (.exe, .dmg, .pkg, scripts…).
+236|DNS sécurisé
+237|Chiffre les requêtes qui transforment les noms de sites en adresses, pour que votre réseau ne puisse ni les voir ni les modifier.
+238|Automatique (recommandé)
+239|Quad9 (bloque les logiciels malveillants)
+240|jamais
+241|à l’instant
+242|il y a {n} minutes
+243|il y a 1 heure
+244|il y a {n} heures
+245|il y a {n} jours
+246|Bloquer les publicités
+247|Bloque les publicités, les traqueurs et les publicités vidéo (y compris sur YouTube), et masque les cases vides qu’elles laissent.
+248|Niveau de blocage
+249|<b>Standard</b> bloque les publicités et les traqueurs. <b>Strict</b> supprime aussi les bannières de cookies, les fenêtres d’inscription à la newsletter et autres nuisances — certains sites devront peut-être être autorisés.
+250|Standard
+251|Strict
+252|Sites où les publicités sont autorisées
+253|Soutenez un site que vous aimez, ou réparez-en un qui ne fonctionne pas avec le bloqueur. Vous pouvez aussi cliquer sur le bouclier de la barre d’outils sur n’importe quel site.
+254|Aucun site pour l’instant.
+255|Retirer
+256|Site sur lequel autoriser les publicités
+257|Autoriser les publicités
+258|Listes de filtres
+259|Filtres EasyList, EasyPrivacy, liste de Peter Lowe et uBlock Origin. Mis à jour automatiquement chaque jour.
+260|Filtres EasyList, EasyPrivacy, liste de Peter Lowe et uBlock Origin. Mis à jour automatiquement chaque jour — dernière fois {when}.
+261|Filtres EasyList, EasyPrivacy, liste de Peter Lowe et uBlock Origin, plus des listes contre les bannières de cookies et les nuisances. Mis à jour automatiquement chaque jour.
+262|Filtres EasyList, EasyPrivacy, liste de Peter Lowe et uBlock Origin, plus des listes contre les bannières de cookies et les nuisances. Mis à jour automatiquement chaque jour — dernière fois {when}.
+263|Mettre à jour
+264|Mise à jour…
+265|Listes de filtres mises à jour
+266|Bloquer les cookies tiers
+267|Empêche d’autres sites de vous suivre sur le web. Quelques sites avec des connexions intégrées peuvent nécessiter de le désactiver.
+268|Envoyer « Ne pas suivre » et Global Privacy Control
+269|Demande aux sites web de ne pas vendre ni partager vos données.
+270|Mode HTTPS uniquement
+271|Essaie toujours d’abord la version sécurisée d’un site. Revient automatiquement en arrière si un site n’a pas de HTTPS.
+272|Vérifier l’orthographe
+273|Souligne les mots mal orthographiés dans les zones de texte. Clic droit pour des suggestions.
+274|Autorisé : {what}
+275|Bloqué : {what}
+276|Réinitialiser
+277|Aucune autorisation enregistrée
+278|Quand un site demande votre caméra, votre micro, votre position, les notifications ou votre écran, votre réponse apparaît ici.
+279|utiliser votre caméra
+280|utiliser votre micro
+281|connaître votre position
+282|afficher des notifications
+283|voir les textes et images que vous copiez
+284|voir et enregistrer votre écran
+285|utiliser vos appareils MIDI
+286|contrôler entièrement vos appareils MIDI
+287|savoir quand vous utilisez activement cet appareil
+288|gérer les fenêtres sur tous vos écrans
+289|ouvrir les liens « {scheme}: » dans une autre application
+290|{site} souhaite {what}
+291|et
+292|Autoriser
+293|Bloquer
+294|Fenêtre privée : ce choix est oublié à la fermeture de la fenêtre.
+295|Vous pourrez le modifier plus tard dans Paramètres → Autorisations des sites.
+296|Mémoriser ce choix pour ce site
+297|Emplacement des téléchargements
+298|Modifier…
+299|Demander où enregistrer chaque fichier
+300|Zoom par défaut des pages
+301|Images et fichiers en cache
+302|Open Page utilise {size} sur 512 Mo maximum pour charger les pages plus vite.
+303|Vider le cache
+304|Cache vidé
+305|Effacer les données de navigation
+306|Choisissez ce qu’il faut supprimer. Les fenêtres privées n’enregistrent jamais rien de tout cela.
+307|Historique de navigation
+308|Cookies et données de sites
+309|(vous déconnecte de la plupart des sites)
+310|Images et fichiers en cache
+311|Liste des téléchargements
+312|Effacer les données
+313|Effacement…
+314|Données de navigation effacées
+315|Réinitialiser Open Page
+316|Rétablit chaque paramètre tel qu’il était à l’installation d’Open Page, retire les autorisations de sites enregistrées et supprime les cookies, les données de sites et le cache. Vos favoris, votre historique et vos extensions sont conservés sauf si vous choisissez autrement. Open Page redémarre ensuite.
+317|Réinitialiser les paramètres…
+318|Supprimer aussi l’historique et les favoris
+319|Réinitialiser et redémarrer
+320|Réinitialisation…
+321|Vidéo protégée (DRM Widevine)
+322|Prêt
+323|Non inclus dans cette version
+324|Indisponible ({why})
+325|Les mises à jour automatiques ne sont pas configurées pour cette version.
+326|Ouvrir la page de mise à jour
+327|Ajoutez des extensions directement depuis la boutique de Google. Cliquez sur « Ajouter à Chrome » sur la page de n’importe quelle extension.
+328|Ouvrir le Web Store
+329|Installées ({n})
+330|Aucune extension pour l’instant
+331|Les plus populaires : uBlock Origin Lite, Dark Reader, Bitwarden, Grammarly, Google Traduction.
+332|Les boutons des extensions apparaissent dans la barre d’outils à côté du bouclier du bloqueur. La plupart des extensions fonctionnent ; quelques-unes qui dépendent de fonctions propres à Chrome peuvent ne pas fonctionner. Les fenêtres privées fonctionnent sans extensions.
+333|Options
+334|Recherche de mises à jour…
+335|Open Page est à jour
+336|Open Page est à jour.
+337|Dernière vérification {when}
+338|Vérifier à nouveau
+339|Mise à jour vers la version {v}…
+340|Vérification…
+341|Presque à jour ! Relancez Open Page pour terminer la mise à jour.
+342|La version {v} est téléchargée. Vos onglets se rouvrent après la relance.
+343|Relancer
+344|Mise à jour disponible : Open Page {v}
+345|Vous avez la version {v}. Cliquez sur Mettre à jour pour la télécharger, puis relancez quand vous voulez.
+346|Téléchargez la nouvelle version sur openpagebrowser.com.
+347|Télécharger la mise à jour
+348|Impossible de rechercher des mises à jour
+349|Réessayer
+350|Version {v} ({arch}) · Chromium {c}
+351|Apple silicon
+352|64 bits
+353|Open Page recherche les mises à jour et vous prévient quand l’une d’elles est prête à être installée. <a href="#" data-ext="https://openpagebrowser.com/">openpagebrowser.com</a>
+354|Politique de confidentialité
+355|Conditions d’utilisation
+356|Les mises à jour sont désactivées lors de l’exécution depuis le code source.
+357|Module de mise à jour manquant.
+358|Téléchargement de la version {v}…
+359|La version {v} est disponible.
+360|Téléchargement de la mise à jour… {n} %
+361|La version {v} est prête. Relancez pour terminer la mise à jour.
+362|La version {v} nécessite macOS 13 (Ventura) ou une version ultérieure. Mettez macOS à jour pour l’obtenir — cette version continue de fonctionner.
+363|Déplacez Open Page dans votre dossier Applications pour le mettre à jour automatiquement.
+364|Vérification de la mise à jour…
+365|Le fichier téléchargé est endommagé. Réessayez.
+366|Mise à jour d’Open Page disponible
+367|La version {v} est prête à être installée. Cliquez pour voir les nouveautés et mettre à jour.
+368|Quelque chose de cassé, de lent ou de bizarre ? Dites-nous ce qui s’est passé et nous regarderons.
+369|Qu’est-ce qui n’a pas marché ?
+370|p. ex. Les vidéos sur example.com ne se lisent pas — je vois un écran noir après avoir cliqué sur Lecture.
+371|Votre adresse e-mail
+372|(facultatif, seulement si vous souhaitez une réponse)
+373|Inclure la page sur laquelle j’étais
+374|Inclure une capture d’écran de cette page
+375|Capture d’écran qui serait envoyée
+376|Également envoyé : Open Page {v} · {os} ({arch}) · Bloqueur de publicités : {state}
+377|activé
+378|désactivé
+379|Envoyer le rapport
+380|Les rapports sont traités conformément à notre <a href="#" data-ext="https://openpagebrowser.com/privacy-policy/">Politique de confidentialité</a>. Les pages et captures ne sont envoyées que si vous cochez leurs cases.
+381|Veuillez décrire le problème.
+382|Cette adresse e-mail ne semble pas correcte (ou laissez-la vide).
+383|Envoi…
+384|L’envoi a échoué. Veuillez réessayer.
+385|Merci — rapport envoyé
+386|Il est transmis directement à l’équipe Open Page. Si vous avez laissé votre adresse e-mail, nous pourrons vous écrire avec des questions ou une solution.
+387|Signaler autre chose
+388|Les rapports ne sont pas configurés dans cette version.
+389|Impossible de joindre openpagebrowser.com. Vérifiez votre connexion et réessayez.
+390|Recherchez en toute confidentialité avec DuckDuckGo
+391|Recherchez en toute confidentialité avec Startpage
+392|Rechercher avec {engine}
+393|Page Shield bloque automatiquement les publicités et les traqueurs.
+394|Impossible d’accéder à cette page
+395|Vérifiez l’adresse et votre connexion Internet.
+396|Erreur :
+397|Inconnu
+398|Cette page a planté
+399|Un élément de la page a cessé de fonctionner. Actualiser règle généralement le problème.
+400|Actualiser la page
+401|Site dangereux
+402|Site dangereux bloqué
+403|Open Page a bloqué <code id="host"></code> car il figure sur une liste de sites connus pour l’hameçonnage (vol de mots de passe ou de données de carte) ou la diffusion de logiciels malveillants.
+404|Open Page a bloqué <code id="host">{host}</code> car il figure sur une liste de sites connus pour l’hameçonnage (vol de mots de passe ou de données de carte) ou la diffusion de logiciels malveillants.
+405|Retour en lieu sûr
+406|Détails
+407|Ce site pourrait vous amener à installer un logiciel ou à divulguer des informations personnelles. Si vous comprenez le risque et faites tout de même confiance à ce site, vous pouvez <a class="more" id="proceed" href="#">accéder à ce site dangereux</a>.
+408|— recherche {engine}
+409|Fichier
+410|Affichage
+411|Fenêtre
+412|Aide
+413|Nouvelle fenêtre
+414|Nouvelle fenêtre privée
+415|Enregistrer la page sous…
+416|Actualiser
+417|Forcer l’actualisation
+418|Taille réelle
+419|Zoom avant
+420|Zoom arrière
+421|Afficher/masquer la barre de favoris
+422|Onglets en haut
+423|Onglets verticaux à gauche
+424|Onglets verticaux à droite
+425|Replier/déplier les onglets verticaux
+426|Outils de développement
+427|Retour
+428|Avancer
+429|Rouvrir l’onglet fermé
+430|Fermés récemment
+431|Visités récemment
+432|Afficher tout l’historique
+433|Effacer les données de navigation…
+434|Ajouter cet onglet aux favoris
+435|Ajouter cette page aux favoris
+436|Gestionnaire de favoris
+437|Afficher la barre de favoris
+438|Aucun favori pour l’instant
+439|Ouvrir
+440|Ouvrir dans un nouvel onglet
+441|Ouvrir dans une nouvelle fenêtre
+442|Modifier…
+443|Copier le lien
+444|Ajouter un favori…
+445|Paramètres…
+446|Rechercher des mises à jour…
+447|Bloc suivant
+448|Bloc précédent
+449|Créer un bloc
+450|Supprimer ce bloc…
+451|Modifier les blocs et profils…
+452|Site web d’Open Page
+453|Signaler un problème…
+454|Dupliquer
+455|Épingler l’onglet
+456|Détacher l’onglet
+457|Couper le son de l’onglet
+458|Réactiver le son de l’onglet
+459|Ajouter l’onglet aux favoris
+460|Ajouter au dossier
+461|Nouveau dossier
+462|{name} (épinglé)
+463|Retirer du dossier
+464|Déplacer l’onglet vers un bloc
+465|Déplacer l’onglet vers une nouvelle fenêtre
+466|Fermer l’onglet
+467|Fermer les autres onglets
+468|Fermer les onglets en dessous
+469|Nouvel onglet dans le dossier
+470|Renommer le dossier
+471|Épingler le dossier
+472|Détacher le dossier
+473|Déplier le dossier
+474|Replier le dossier
+475|Supprimer le dossier (garder les onglets)
+476|Supprimer le dossier et fermer {n} onglets
+477|Supprimer le dossier et fermer 1 onglet
+478|Passer à ce bloc
+479|Renommer / modifier…
+480|Couleur
+481|Plus de couleurs…
+482|Profil
+483|Nouveau profil
+484|Supprimer le bloc
+485|Le bloqueur de publicités est désactivé
+486|Le bloqueur de publicités est activé
+487|Bloqueur de publicités activé
+488|Standard — publicités et traqueurs
+489|Strict — aussi les bannières de cookies et les pop-ups
+490|Publicités autorisées sur {site}
+491|Bloquer les publicités sur {site}
+492|{n} publicités et traqueurs bloqués sur cette page
+493|1 publicité ou traqueur bloqué sur cette page
+494|Effacer les données de {site}…
+495|Paramètres du bloqueur de publicités…
+496|Effacer les cookies et les données enregistrées de {site} ?
+497|Vous serez déconnecté de ce site. Les autres sites ne sont pas concernés.
+498|Effacer les données
+499|Supprimer le bloc « {name} » ?
+500|Ses onglets passent dans votre premier bloc. Rien d’autre n’est supprimé.
+501|Ses onglets et dossiers passent dans votre premier bloc. Rien d’autre n’est supprimé.
+502|Conserver
+503|Supprimer
+504|« {file} » peut exécuter des programmes sur votre ordinateur.
+505|Il provient de {from}. Ne le conservez que si vous faites confiance à sa provenance.
+506|Il provient de {from} via une connexion non sécurisée. Ne le conservez que si vous faites confiance à sa provenance.
+507|Ne le conservez que si vous faites confiance à sa provenance.
+508|Ajouter « {name} » à Open Page ?
+509|Ajouter l’extension
+510|Elle pourra :
+511|Elle n’a besoin d’aucune autorisation particulière.
+512|Retirer « {name} » ?
+513|Vous pourrez l’ajouter à nouveau depuis le Chrome Web Store.
+514|Lire et modifier toutes vos données sur tous les sites web
+515|Lire votre historique de navigation
+516|Lire et modifier votre historique de navigation
+517|Lire et modifier vos favoris
+518|Gérer vos téléchargements
+519|Afficher des notifications
+520|Lire les données que vous copiez et collez
+521|Modifier les données que vous copiez et collez
+522|Lire et modifier les cookies
+523|Voir et modifier les requêtes réseau
+524|Bloquer du contenu sur n’importe quelle page
+525|Communiquer avec des applications natives coopérantes
+526|Détecter votre position géographique
+527|Modifier vos paramètres de confidentialité
+528|Gérer vos applications, extensions et thèmes
+529|Modifier vos paramètres de proxy
+530|Accéder au débogueur des pages
+531|Lire la liste des sites web que vous visitez le plus
+532|Modifier les paramètres qui contrôlent l’accès des sites web aux fonctionnalités
+533|Lire et modifier vos données sur {sites}
+534|Page web complète
+535|Reprendre là où vous vous étiez arrêté
+536|Aucune suggestion orthographique
+537|Ajouter au dictionnaire
+538|Ouvrir le lien dans un nouvel onglet
+539|Ouvrir le lien dans une nouvelle fenêtre
+540|Ouvrir le lien dans une fenêtre privée
+541|Enregistrer le lien sous…
+542|Copier l’adresse e-mail
+543|Copier l’adresse du lien
+544|Ouvrir l’image dans un nouvel onglet
+545|Enregistrer l’image sous…
+546|Copier l’image
+547|Copier l’adresse de l’image
+548|la vidéo
+549|l’audio
+550|Ouvrir {kind} dans un nouvel onglet
+551|Enregistrer {kind} sous…
+552|Copier l’adresse de {kind}
+553|Annuler
+554|Rétablir
+555|Couper
+556|Copier
+557|Coller
+558|Coller et adapter le style
+559|Tout sélectionner
+560|Rechercher « {q} »
+561|Afficher le code source
+562|Inspecter
+563|Afficher/masquer les outils de développement
+564|Plein écran
+565|Réduire
+566|Fermer la fenêtre
+567|Quitter Open Page
+568|Tout ramener au premier plan
+569|Masquer Open Page
+570|Masquer les autres
+571|Tout afficher
+572|Services
+573|Commencer la lecture
+574|Arrêter la lecture
+575|Parole
+576|1 onglet
+577|{n} onglets
+578|standard
+579|strict
+580|Cette page est en {language}
+581|Traduire en {language}
+582|Afficher l’original
+583|Traduire en
+584|Toujours traduire : {language}
+585|Traductions par Google Traduction
+586|Traduire la page…
+587|Impossible de traduire cette page
+588|Vérifiez votre connexion Internet et réessayez.
+589|Traduire cette page
+590|Traduction…
+591|Traduite — cliquez pour afficher l’original ou choisir une autre langue
+592|OK

@@ -19,9 +19,9 @@ window.suggest.on(({ items, selected, theme, accent, tint }) => {
   applyTint(tint);
   box.innerHTML = items.map((it, i) => {
     const icon = it.type === 'search' ? ICON.search : it.type === 'url' && !it.complete ? ICON.url : `<img src="${esc(favicon(it.url))}">`;
-    const text = it.type === 'search' ? `${esc(it.text)} <span class="u">— ${esc(it.engine)} search</span>`
-      : it.type === 'url' ? (it.complete ? `${esc(it.complete)}${it.title && it.title !== it.complete ? `<span class="u">${esc(it.title)}</span>` : ''}` : esc(it.url))
-      : `${esc(it.title || it.url)}<span class="u">${esc(it.display)}</span>`;
+    const text = it.type === 'search' ? `<span translate="no">${esc(it.text)}</span> <span class="u">— ${esc(it.engine)} search</span>`
+      : it.type === 'url' ? (it.complete ? `<span translate="no">${esc(it.complete)}</span>${it.title && it.title !== it.complete ? `<span class="u" translate="no">${esc(it.title)}</span>` : ''}` : `<span translate="no">${esc(it.url)}</span>`)
+      : `<span translate="no">${esc(it.title || it.url)}</span><span class="u" translate="no">${esc(it.display)}</span>`;
     return `<div class="it ${i === selected ? 'sel' : ''}" data-i="${i}"><span class="ic">${icon}</span><span class="tx">${text}</span>${it.bookmark ? '<span class="tag">★</span>' : ''}</div>`;
   }).join('');
 });

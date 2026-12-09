@@ -2,6 +2,7 @@
 // Decisions are remembered per site in normal windows and only for the session in private windows.
 const { dialog, BrowserWindow } = require('electron');
 const store = require('./store');
+const i18n = require('./i18n/main');
 
 // Granted silently, like other browsers do. 'mediaKeySystem' is needed for DRM (Widevine) video.
 const AUTO_ALLOW = new Set([
@@ -64,11 +65,11 @@ function setup(ses, { isPrivate }) {
 
     const ask = (async () => {
       const win = BrowserWindow.fromWebContents(wc) || BrowserWindow.getAllWindows().find(w => w.contentView.children.some(v => v.webContents === wc)) || BrowserWindow.getFocusedWindow();
-      const what = keys.map(describe).join(' and ');
+      const what = keys.map(k => i18n.t(describe(k))).join(i18n.t(' and '));
       const r = await dialog.showMessageBox(win, {
         type: 'question',
         buttons: ['Allow', 'Block'], defaultId: 1, cancelId: 1,
-        message: `${host(origin)} wants to ${what}`,
+        message: i18n.f('{site} wants to {what}', { site: host(origin), what }),
         detail: isPrivate ? 'Private window: this choice is forgotten when the window closes.' : 'You can change this later in Settings → Site permissions.',
         checkboxLabel: isPrivate ? undefined : 'Remember this decision for this site',
         checkboxChecked: true

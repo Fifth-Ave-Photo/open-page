@@ -566,3 +566,14 @@ body.theme-glass.glass-frosted select option { background: #ffffff; color: #1b1d
 .rp #rpSend, .rp #rpAgain { align-self: flex-start; margin-top: 8px; }
 .rp-done h2 { margin: 0 0 6px; font-size: 18px; }
 .rp-done p { color: var(--muted); margin: 0; }
+
+/* Right-to-left languages (Arabic): settings, history, downloads and other panels read right to left;
+   the tab strip and address bar keep their layout. */
+html.i18n-rtl #panel { direction: rtl; }
+html.i18n-rtl #panel input.txt[data-text="homepage"], html.i18n-rtl #panel code { direction: ltr; }
+
+/* Translate button in the address bar: shown on pages in another language; accent color while translated. */
+#translate[hidden] { display: none; }
+#translate.on { color: var(--accent); }
+#translate.busy svg { animation: trpulse 1s ease-in-out infinite; }
+@keyframes trpulse { 50% { opacity: .35; } }

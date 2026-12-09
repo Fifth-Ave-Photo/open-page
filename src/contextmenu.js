@@ -74,6 +74,8 @@ function attach(wc, ctx) {
       t.push({ label: 'Save Page As…', click: () => ctx.savePage() });
       t.push({ label: 'Print…', click: () => ctx.print() });
       if (/^https?:/.test(p.pageURL)) t.push({ label: 'View Page Source', click: () => ctx.openTab('view-source:' + p.pageURL, { background: false }) });
+      const tr = ctx.translate && ctx.translate();
+      if (tr) t.push(tr.on ? { label: 'Show Original', click: tr.original } : { label: tr.label, click: tr.run });
       sep();
     }
 

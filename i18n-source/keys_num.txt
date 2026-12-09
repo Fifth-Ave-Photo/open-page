@@ -1,0 +1,592 @@
+1	New Tab
+2	New tab
+3	New tab ({key})
+4	Close tab
+5	Close
+6	Mute tab
+7	Unmute tab
+8	Back ({key})
+9	Forward ({key})
+10	Reload ({key})
+11	Home
+12	Menu
+13	Tabs
+14	Ad blocker
+15	Connection
+16	Downloads
+17	Secure connection
+18	Not secure
+19	Bookmark this page ({key})
+20	Search {engine} or type a URL
+21	Find in page
+22	Search
+23	Search settings
+24	Settings sections
+25	Ad blocker is off. Click for options.
+26	Ad blocker: {n} ads & trackers blocked on this page. Click for options.
+27	Ads are allowed on this site. Click for options.
+28	Press {key} or the ☆ to bookmark a page · right-click here to add one
+29	Expand tabs ({key})
+30	Collapse tabs ({key})
+31	Drag to resize · double-click to reset
+32	New folder
+33	Folder options
+34	Drag tabs here
+35	Drop here to pin
+36	{name} — click to open, drag to move, right-click for options
+37	{name} — click to close, drag to move, right-click for options
+38	{name} (sleeping)
+39	Blocks — click to switch ({key})
+40	{name} · {profile} profile — click to switch blocks ({key})
+41	Block options — rename, color, profile, delete
+42	Block options
+43	Create a block
+44	Update
+45	Update available
+46	Relaunch to update
+47	Open Page {v} is downloaded — relaunch to finish (your tabs reopen)
+48	Open Page {v} is available — click to see it and update
+49	Restart to update to {v}
+50	Download Open Page {v}
+51	Open Page menu
+52	Close menu
+53	New window
+54	New private window
+55	Reopen closed tab
+56	History
+57	Bookmarks
+58	Extensions
+59	Chrome Web Store
+60	Clear browsing data…
+61	Print…
+62	Save page as…
+63	Zoom
+64	Zoom in
+65	Zoom out
+66	Developer tools
+67	Settings
+68	Report a problem…
+69	About Open Page
+70	Version {v}
+71	Relaunch to update to {v}
+72	Update to {v}
+73	Report a Problem
+74	Clear history
+75	Click again to clear all
+76	No history yet
+77	Today
+78	Delete this day
+79	Remove from history
+80	+ Add bookmark
+81	Bookmark current page
+82	1 bookmark · shown on the bookmarks bar in this order
+83	{n} bookmarks · shown on the bookmarks bar in this order
+84	Move up
+85	Move down
+86	Edit
+87	Delete
+88	No matching bookmarks
+89	No bookmarks yet. Add one above, or press {key} on any page.
+90	Edit bookmark
+91	Add bookmark
+92	Name
+93	Address
+94	My favourite site
+95	Enter a web address, like example.com
+96	Cancel
+97	Save
+98	Bookmark saved
+99	Bookmark added
+100	{done} of {total}
+101	Cancelled
+102	Failed
+103	Show in folder
+104	No downloads this session
+105	Updates
+106	Appearance
+107	Search & start
+108	Performance
+109	Security
+110	Privacy & security
+111	Site permissions
+112	Downloads & pages
+113	Clear data & reset
+114	About
+115	Blocks & profiles
+116	No settings match “{q}”
+117	Version {v} · <a href="#" data-open-about="">About Open Page</a>
+118	Download updates automatically
+119	Off: Open Page tells you when an update is available and waits for you to click Update. On: it downloads in the background, and you still choose when to relaunch.
+120	Language
+121	The language for menus, settings and Open Page’s own pages. Websites are also asked for this language.
+122	Automatic
+123	Theme
+124	Dark
+125	Light
+126	Liquid Glass
+127	Match System
+128	Glass style
+129	Linux has no native window blur, so Liquid Glass uses a painted backdrop.
+130	Uses Windows 11 Acrylic blur. Older Windows versions show a painted backdrop.
+131	Uses native macOS window blur, so your desktop shows through.
+132	Clear
+133	Frosted
+134	Tinted
+135	Tab layout
+136	Show tabs across the top, or as a vertical list on the left or right.
+137	Top
+138	Left
+139	Right
+140	Vertical tab width
+141	Or drag the edge of the tab list with your mouse. Double-click the edge to reset.
+142	Narrow
+143	Medium
+144	Wide
+145	Icons only
+146	Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.
+147	Browser color
+148	Color the whole browser — toolbar, tabs, side bar and menus. Pick a color or use the wheel for any color.
+149	No color
+150	Pick any color
+151	Browser color strength
+152	Soft
+153	Strong
+154	Bold
+155	Accent color
+156	Used for highlights, toggles and the active address bar.
+157	Side bar tint
+158	How much of the block color shows in the side tab list. Change a block’s color under Blocks & profiles, or from its ⋯ menu.
+159	None
+160	Show bookmarks bar
+161	Amber
+162	Orange
+163	Red
+164	Rose
+165	Pink
+166	Purple
+167	Violet
+168	Indigo
+169	Blue
+170	Sky
+171	Cyan
+172	Teal
+173	Green
+174	Lime
+175	Yellow
+176	Gray
+177	Use Blocks
+178	Blocks group your tabs into separate sets, like Work and Personal. Turn this off to keep every tab in one list and hide the block button and menu. Your blocks are kept, so turning it back on puts every tab where it was.
+179	Blocks
+180	Each block is its own set of tabs with its own color. Switch with the block buttons, {keys}, or swipe sideways on the vertical tab list.
+181	Block name
+182	Profile for {name}
+183	Delete block (its tabs move to your first block)
+184	+ Create block
+185	Profiles
+186	A profile keeps its own logins, cookies and site data, so you can be signed in to different accounts in different blocks (for example Work and Personal). History and bookmarks are shared. Extensions run in the main profile.
+187	Profile name
+188	{n} blocks · main profile
+189	1 block · main profile
+190	{n} blocks
+191	1 block
+192	Delete this profile and its cookies and site data
+193	+ New profile
+194	Click to confirm
+195	Deletes its logins — click again
+196	Default browser
+197	Open Page is your default browser.
+198	Open links from other apps in Open Page.
+199	✓ Default
+200	Make default
+201	Search engine
+202	Used by the address bar and the start page.
+203	New tabs open
+204	What you see when you press + or ⌘T / Ctrl+T.
+205	Start page
+206	Blank page
+207	Home page
+208	Opens when Open Page starts and when you press the Home button. Leave empty to use the start page.
+209	Open Page start page
+210	Hide Google’s homepage sidebar
+211	Removes the narrow strip down the left of google.com (logo, edit and settings buttons). Search results aren’t affected.
+212	On startup
+213	Open a new tab
+214	Continue where I left off
+215	Home page saved
+216	Open Page is now your default browser
+217	Choose Open Page in Windows Settings
+218	Confirm the change in the system dialog
+219	Memory Saver
+220	Tabs you haven’t used for a while go to sleep to free up memory and battery. They reload when you click them.
+221	Off
+222	After 15 minutes
+223	After 30 minutes
+224	After 1 hour
+225	After 2 hours
+226	Preload pages
+227	Connects to sites you’re about to visit while you type, so they open faster.
+228	Page cache
+229	Saved copies of images and scripts make return visits faster. Using {size} of up to 512 MB.
+230	Manage…
+231	Safe Browsing
+232	Warns you before opening known phishing and malware sites. Lists updated {when}.
+233	Warns you before opening known phishing and malware sites. Lists download automatically when you’re online.
+234	Download protection
+235	Asks before keeping files that can run programs (.exe, .dmg, .pkg, scripts…).
+236	Secure DNS
+237	Encrypts the lookups that turn site names into addresses, so your network can’t see or change them.
+238	Automatic (recommended)
+239	Quad9 (blocks malware)
+240	never
+241	just now
+242	{n} minutes ago
+243	1 hour ago
+244	{n} hours ago
+245	{n} days ago
+246	Block ads
+247	Blocks ads, trackers and video ads (including on YouTube), and hides the empty boxes ads leave behind.
+248	Blocking level
+249	<b>Standard</b> blocks ads and trackers. <b>Strict</b> also removes cookie banners, newsletter pop-ups and other annoyances — a few sites may need to be allowed.
+250	Standard
+251	Strict
+252	Sites where ads are allowed
+253	Support a site you like, or fix one that doesn’t work with the ad blocker. You can also click the shield in the toolbar on any site.
+254	No sites yet.
+255	Remove
+256	Site to allow ads on
+257	Allow ads
+258	Filter lists
+259	EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters. Updated automatically every day.
+260	EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters. Updated automatically every day — last {when}.
+261	EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters, plus cookie-banner and annoyance lists. Updated automatically every day.
+262	EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters, plus cookie-banner and annoyance lists. Updated automatically every day — last {when}.
+263	Update now
+264	Updating…
+265	Filter lists updated
+266	Block third-party cookies
+267	Stops other sites tracking you across the web. A few sites with embedded logins may need this off.
+268	Send "Do Not Track" and Global Privacy Control
+269	Asks websites not to sell or share your data.
+270	HTTPS-Only mode
+271	Always try the secure version of a site first. Falls back automatically if a site has no HTTPS.
+272	Check spelling
+273	Underline misspelled words in text boxes. Right-click for suggestions.
+274	Allowed: {what}
+275	Blocked: {what}
+276	Reset
+277	No saved permissions yet
+278	When a site asks for your camera, microphone, location, notifications or screen, your answer shows up here.
+279	use your camera
+280	use your microphone
+281	know your location
+282	show notifications
+283	see text and images you copy
+284	see and record your screen
+285	use your MIDI devices
+286	get full control of your MIDI devices
+287	know when you are actively using this device
+288	manage windows on all your displays
+289	open "{scheme}:" links in another app
+290	{site} wants to {what}
+291	 and
+292	Allow
+293	Block
+294	Private window: this choice is forgotten when the window closes.
+295	You can change this later in Settings → Site permissions.
+296	Remember this decision for this site
+297	Download location
+298	Change…
+299	Ask where to save each file
+300	Default page zoom
+301	Cached images and files
+302	Open Page is using {size} of up to 512 MB to load pages faster.
+303	Clear cache
+304	Cache cleared
+305	Clear browsing data
+306	Choose what to delete. Private windows never save any of this.
+307	Browsing history
+308	Cookies & site data
+309	(signs you out of most sites)
+310	Cached images & files
+311	Download list
+312	Clear data
+313	Clearing…
+314	Browsing data cleared
+315	Reset Open Page
+316	Puts every setting back to how it was when you installed Open Page, removes saved site permissions, and deletes cookies, site data and the cache. Your bookmarks, history and extensions are kept unless you choose otherwise. Open Page restarts afterwards.
+317	Reset settings…
+318	Also delete history and bookmarks
+319	Reset and restart
+320	Resetting…
+321	Protected video (Widevine DRM)
+322	Ready
+323	Not included in this build
+324	Unavailable ({why})
+325	Automatic updates are not set up for this build.
+326	Open update page
+327	Add extensions straight from Google’s store. Click “Add to Chrome” on any extension page.
+328	Open Web Store
+329	Installed ({n})
+330	No extensions yet
+331	Popular picks: uBlock Origin Lite, Dark Reader, Bitwarden, Grammarly, Google Translate.
+332	Extension buttons appear in the toolbar next to the ad blocker shield. Most extensions work; a few that depend on Chrome-only features may not. Private windows run without extensions.
+333	Options
+334	Checking for updates…
+335	Open Page is up to date
+336	Open Page is up to date.
+337	Last checked {when}
+338	Check again
+339	Updating to version {v}…
+340	Verifying…
+341	Nearly up to date! Relaunch Open Page to finish updating.
+342	Version {v} is downloaded. Your tabs reopen after the relaunch.
+343	Relaunch
+344	Update available: Open Page {v}
+345	You're on {v}. Click Update to download it, then relaunch when you're ready.
+346	Download the new version from openpagebrowser.com.
+347	Download update
+348	Could not check for updates
+349	Try again
+350	Version {v} ({arch}) · Chromium {c}
+351	Apple silicon
+352	64-bit
+353	Open Page checks for updates and lets you know when one is ready to install. <a href="#" data-ext="https://openpagebrowser.com/">openpagebrowser.com</a>
+354	Privacy Policy
+355	Terms of Use
+356	Updates are disabled while running from source.
+357	Updater module missing.
+358	Downloading version {v}…
+359	Version {v} is available.
+360	Downloading update… {n}%
+361	Version {v} is ready. Relaunch to finish updating.
+362	Version {v} needs macOS 13 (Ventura) or later. Update macOS to get it — this version keeps working.
+363	Move Open Page to your Applications folder to update automatically.
+364	Verifying update…
+365	Downloaded file is corrupted. Try again.
+366	Open Page update available
+367	Version {v} is ready to install. Click to see what's new and update.
+368	Something broken, slow or odd? Tell us what happened and we'll look into it.
+369	What went wrong?
+370	e.g. Videos on example.com won't play — I see a black screen after clicking Play.
+371	Your email
+372	(optional, only if you'd like a reply)
+373	Include the page I was on
+374	Include a screenshot of that page
+375	Screenshot that would be sent
+376	Also sent: Open Page {v} · {os} ({arch}) · Ad blocker: {state}
+377	on
+378	off
+379	Send report
+380	Reports are handled under our <a href="#" data-ext="https://openpagebrowser.com/privacy-policy/">Privacy Policy</a>. Pages and screenshots are only sent if you tick their boxes.
+381	Please describe the problem.
+382	That email address doesn't look right (or leave it empty).
+383	Sending…
+384	Sending failed. Please try again.
+385	Thanks — report sent
+386	It goes straight to the Open Page team. If you left your email, we may write back with questions or a fix.
+387	Report something else
+388	Reporting is not set up in this build.
+389	Could not reach openpagebrowser.com. Check your connection and try again.
+390	Search privately with DuckDuckGo
+391	Search privately with Startpage
+392	Search with {engine}
+393	Page Shield blocks ads & trackers automatically.
+394	Can't reach this page
+395	Check the address and your internet connection.
+396	Error:
+397	Unknown
+398	This page crashed
+399	Something on the page stopped working. Reloading usually fixes it.
+400	Reload page
+401	Dangerous site ahead
+402	Dangerous site blocked
+403	Open Page stopped <code id="host"></code> because it's on a list of sites known for phishing (stealing passwords or card details) or spreading malware.
+404	Open Page stopped <code id="host">{host}</code> because it's on a list of sites known for phishing (stealing passwords or card details) or spreading malware.
+405	Back to safety
+406	Details
+407	The site might trick you into installing software or revealing personal information. If you understand the risk and trust this site anyway, you can <a class="more" id="proceed" href="#">visit this unsafe site</a>.
+408	— {engine} search
+409	File
+410	View
+411	Window
+412	Help
+413	New Window
+414	New Private Window
+415	Save Page As…
+416	Reload
+417	Force Reload
+418	Actual Size
+419	Zoom In
+420	Zoom Out
+421	Show/Hide Bookmarks Bar
+422	Tabs on Top
+423	Vertical Tabs on Left
+424	Vertical Tabs on Right
+425	Collapse/Expand Vertical Tabs
+426	Developer Tools
+427	Back
+428	Forward
+429	Reopen Closed Tab
+430	Recently Closed
+431	Recently Visited
+432	Show Full History
+433	Clear Browsing Data…
+434	Bookmark This Tab
+435	Bookmark This Page
+436	Bookmark Manager
+437	Show Bookmarks Bar
+438	No bookmarks yet
+439	Open
+440	Open in New Tab
+441	Open in New Window
+442	Edit…
+443	Copy Link
+444	Add Bookmark…
+445	Settings…
+446	Check for Updates…
+447	Next Block
+448	Previous Block
+449	Create Block
+450	Delete This Block…
+451	Edit Blocks & Profiles…
+452	Open Page Website
+453	Report a Problem…
+454	Duplicate
+455	Pin Tab
+456	Unpin Tab
+457	Mute Tab
+458	Unmute Tab
+459	Bookmark Tab
+460	Add to Folder
+461	New Folder
+462	{name} (pinned)
+463	Remove from Folder
+464	Move Tab to Block
+465	Move Tab to New Window
+466	Close Tab
+467	Close Other Tabs
+468	Close Tabs Below
+469	New Tab in Folder
+470	Rename Folder
+471	Pin Folder
+472	Unpin Folder
+473	Expand Folder
+474	Collapse Folder
+475	Delete Folder (Keep Tabs)
+476	Delete Folder and Close {n} Tabs
+477	Delete Folder and Close 1 Tab
+478	Switch to This Block
+479	Rename / Edit…
+480	Color
+481	More Colors…
+482	Profile
+483	New Profile
+484	Delete Block
+485	Ad blocker is off
+486	Ad blocker is on
+487	Ad Blocker On
+488	Standard — ads and trackers
+489	Strict — also cookie banners and pop-ups
+490	Ads allowed on {site}
+491	Block Ads on {site}
+492	{n} ads and trackers blocked on this page
+493	1 ad and tracker blocked on this page
+494	Clear Data for {site}…
+495	Ad Blocker Settings…
+496	Clear cookies and saved data for {site}?
+497	You will be signed out of this site. Other sites are not affected.
+498	Clear Data
+499	Delete the block “{name}”?
+500	Its tabs move to your first block. Nothing else is deleted.
+501	Its tabs and folders move to your first block. Nothing else is deleted.
+502	Keep
+503	Discard
+504	“{file}” can run programs on your computer.
+505	It's from {from}. Only keep it if you trust where it came from.
+506	It's from {from} over an insecure connection. Only keep it if you trust where it came from.
+507	Only keep it if you trust where it came from.
+508	Add “{name}” to Open Page?
+509	Add extension
+510	It can:
+511	It doesn't need any special permissions.
+512	Remove “{name}”?
+513	You can add it again from the Chrome Web Store.
+514	Read and change all your data on all websites
+515	Read your browsing history
+516	Read and change your browsing history
+517	Read and change your bookmarks
+518	Manage your downloads
+519	Display notifications
+520	Read data you copy and paste
+521	Modify data you copy and paste
+522	Read and change cookies
+523	Watch and change network requests
+524	Block content on any page
+525	Communicate with cooperating native applications
+526	Detect your physical location
+527	Change your privacy-related settings
+528	Manage your apps, extensions, and themes
+529	Change your proxy settings
+530	Access the page debugger backend
+531	Read a list of your most frequently visited websites
+532	Change settings that control websites' access to features
+533	Read and change your data on {sites}
+534	Web Page, Complete
+535	Continue where you left off
+536	No spelling suggestions
+537	Add to Dictionary
+538	Open Link in New Tab
+539	Open Link in New Window
+540	Open Link in Private Window
+541	Save Link As…
+542	Copy Email Address
+543	Copy Link Address
+544	Open Image in New Tab
+545	Save Image As…
+546	Copy Image
+547	Copy Image Address
+548	Video
+549	Audio
+550	Open {kind} in New Tab
+551	Save {kind} As…
+552	Copy {kind} Address
+553	Undo
+554	Redo
+555	Cut
+556	Copy
+557	Paste
+558	Paste and Match Style
+559	Select All
+560	Search for “{q}”
+561	View Page Source
+562	Inspect
+563	Toggle Developer Tools
+564	Toggle Full Screen
+565	Minimize
+566	Close Window
+567	Quit Open Page
+568	Bring All to Front
+569	Hide Open Page
+570	Hide Others
+571	Show All
+572	Services
+573	Start Speaking
+574	Stop Speaking
+575	Speech
+576	1 tab
+577	{n} tabs
+578	standard
+579	strict
+580	This page is in {language}
+581	Translate to {language}
+582	Show Original
+583	Translate To
+584	Always Translate {language}
+585	Translations by Google Translate
+586	Translate Page…
+587	Couldn’t translate this page
+588	Check your internet connection and try again.
+589	Translate this page
+590	Translating…
+591	Translated — click to show the original or pick another language
+592	OK

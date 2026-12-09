@@ -39,6 +39,7 @@ const DEFAULTS = {
     // privacy
     adblock: true,
     blocks: true,
+    language: 'auto',
     blockThirdPartyCookies: false,
     gpc: true,
     // downloads & pages

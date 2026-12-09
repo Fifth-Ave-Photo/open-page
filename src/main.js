@@ -7,6 +7,8 @@ const store = require('./store');
 const permissions = require('./permissions');
 const contextMenu = require('./contextmenu');
 const updater = require('./updater');
+const i18n = require('./i18n/main');
+const translator = require('./translate');
 const { ElectronChromeExtensions, setSessionPartitionResolver } = require('electron-chrome-extensions');
 const webStore = require('electron-chrome-web-store');
 
@@ -36,6 +38,8 @@ function registerAppProtocol(ses) {
     }
     const dir = APP_ROOTS[u.hostname];
     if (!dir) return new Response('Not found', { status: 404 });
+    if (u.pathname === '/i18n.js')   // the current language's text for this page
+      return new Response(i18n.script(u.hostname), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     const base = path.join(__dirname, dir);
     const file = path.normalize(path.join(base, decodeURIComponent(u.pathname)));
     if (!file.startsWith(base + path.sep)) return new Response('Forbidden', { status: 403 });
@@ -120,6 +124,10 @@ function preconnect(ses, url) {
 
 /* ---------------- settings helpers ---------------- */
 const S = (k) => store.setting(k);
+i18n.install(S);
+// A chosen language (not "Automatic") is also what websites are asked for.
+if (S('language') && S('language') !== 'auto') app.commandLine.appendSwitch('lang', i18n.lang());
+const applyAcceptLanguage = (ses) => { if (S('language') && S('language') !== 'auto') try { ses.setUserAgent(ses.getUserAgent(), i18n.acceptLanguages()); } catch {} };
 const engine = () => SEARCH_ENGINES[S('search')] || SEARCH_ENGINES.duckduckgo;
 const searchUrl = (text) => engine().url + encodeURIComponent(text);
 function effectiveTheme() {
@@ -188,7 +196,9 @@ function isThirdParty(d) {
   try { return siteOf(new URL(d.url).hostname) !== siteOf(new URL(hit.tab.url).hostname); } catch { return false; }
 }
 
+const allSessions = new Set();
 function setupSession(ses, isPrivate) {
+  allSessions.add(ses);
   registerAppProtocol(ses);
   if (configured.has(ses)) return;
   configured.add(ses);
@@ -261,6 +271,7 @@ function setupSession(ses, isPrivate) {
   permissions.setup(ses, { isPrivate });
 
   ses.setSpellCheckerEnabled(S('spellcheck') !== false);
+  applyAcceptLanguage(ses);
   if (!IS_MAC) { try { ses.setSpellCheckerLanguages([app.getLocale() || 'en-US']); } catch { try { ses.setSpellCheckerLanguages(['en-US']); } catch {} } }
 
   ses.on('will-download', (e, item) => {
@@ -393,6 +404,49 @@ async function clearSiteData(ses, host) {
   for (const o of [`https://${host}`, `https://www.${host}`, `http://${host}`, `http://www.${host}`])
     await ses.clearStorageData({ origin: o }).catch(() => {});
 }
+/* ---------------- translate pages ---------------- */
+// Languages offered in "Translate to"; codes as Google Translate uses them.
+const TRANSLATE_TARGETS = ['en', 'es', 'fr', 'de', 'pt', 'it', 'nl', 'pl', 'ru', 'uk', 'tr', 'ar', 'he', 'hi', 'ja', 'ko', 'zh-CN', 'zh-TW', 'id', 'vi', 'th', 'sv', 'el', 'cs', 'ro', 'hu'];
+const baseLang = (l) => String(l || '').toLowerCase().split(/[-_]/)[0].replace(/^iw$/, 'he');
+const translateTarget = () => (i18n.lang() === 'zh' ? 'zh-CN' : i18n.lang());
+function langName(code) {
+  try { const n = new Intl.DisplayNames([i18n.lang()], { type: 'language' }).of(code); if (n && n !== code) return n.charAt(0).toLocaleUpperCase() + n.slice(1); } catch {}
+  return code;
+}
+function translateTab(state, tab, target) {
+  if (!tab.view || !/^https?:/.test(tab.url || '')) return;
+  const wc = tab.view.webContents;
+  tab.translateTo = target;
+  translator.translatePage(wc, target, (st) => {
+    tab.tr = st.lang || st.busy ? { ...(tab.tr || {}), ...st } : null;
+    if (st.from) tab.pageLang = tab.pageLang || baseLang(st.from);
+    if (st.error) dialog.showMessageBox(state.win, { type: 'warning', buttons: ['OK'], message: 'Couldn’t translate this page', detail: 'Check your internet connection and try again.' }).catch(() => {});
+    sync(state);
+  });
+}
+function showOriginalTab(state, tab) {
+  tab.translateTo = null; tab.tr = null;
+  if (tab.view) translator.showOriginal(tab.view.webContents);
+  sync(state);
+}
+function translateMenu(state) {
+  const t = activeTab(state);
+  if (!t || !/^https?:/.test(t.url || '')) return;
+  const target = translateTarget(), page = t.pageLang || (t.tr && baseLang(t.tr.from)) || '';
+  const on = !!(t.tr && t.tr.lang);
+  const always = S('autoTranslate') || [];
+  Menu.buildFromTemplate([
+    ...(page ? [{ label: i18n.f('This page is in {language}', { language: langName(page) }), enabled: false }, { type: 'separator' }] : []),
+    on ? { label: 'Show Original', click: () => showOriginalTab(state, t) }
+      : { label: i18n.f('Translate to {language}', { language: langName(target) }), click: () => translateTab(state, t, target) },
+    { label: 'Translate To', submenu: TRANSLATE_TARGETS.map(c => ({ label: langName(c), type: 'radio', checked: !!(t.tr && t.tr.lang === c), click: () => translateTab(state, t, c) })) },
+    ...(page && page !== baseLang(target) ? [{ type: 'separator' }, { label: i18n.f('Always Translate {language}', { language: langName(page) }), type: 'checkbox', checked: always.includes(page),
+      click: (mi) => { store.setting('autoTranslate', mi.checked ? [...new Set([...always, page])] : always.filter(x => x !== page)); if (mi.checked && !on) translateTab(state, t, target); } }] : []),
+    { type: 'separator' },
+    { label: 'Translations by Google Translate', enabled: false }
+  ]).popup({ window: state.win });
+}
+
 function shieldMenu(state) {
   const t = activeTab(state), url = t && t.url, host = hostOf(url), web = /^https?:/.test(url || '');
   const reload = () => { const wc = t && t.view && t.view.webContents; if (wc && !wc.isDestroyed()) wc.reload(); };
@@ -798,7 +852,16 @@ function attachView(state, tab, url) {
   // Web pages may not open local files or the browser's own pages.
   wc.on('will-navigate', (e, u) => { if (/^(file|openpage):/.test(u) && !isInternal(tab.url)) e.preventDefault(); });
   wc.on('will-attach-webview', (e) => e.preventDefault());
-  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { tab.blocked = 0; tab.favicon = null; } });
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { tab.blocked = 0; tab.favicon = null; translator.stop(wc); tab.tr = null; tab.pageLang = ''; } });
+  // Translation: learn the page's language; keep translating in this tab (or for a language set to "always").
+  wc.on('did-finish-load', async () => {
+    if (!/^https?:/.test(tab.url || '')) return;
+    tab.pageLang = await translator.pageLanguage(wc);
+    const auto = (S('autoTranslate') || []).includes(tab.pageLang);
+    const target = tab.translateTo || (auto ? translateTarget() : null);
+    if (target && tab.pageLang !== baseLang(target) && !tab.tr) translateTab(state, tab, target);
+    else if (state.activeId === tab.id) sync(state);
+  });
   // (navigator.userAgent on Google's sign-in pages is set by the page script in webstore-compat.js —
   //  changing the tab's user agent mid-navigation crashed the browser on the sign-in → Gmail redirects.)
   wc.on('did-start-loading', () => { tab.loading = true; sync(state); });
@@ -851,7 +914,9 @@ function attachView(state, tab, url) {
     searchUrl,
     savePage: () => savePage(state, tab),
     extensionItems: (params) => (tabUsesExtensions(state, tab) ? extensions.getContextMenuItems(wc, params) : []),
-    print: () => wc.print()
+    print: () => wc.print(),
+    translate: () => (/^https?:/.test(tab.url || '') ? { on: !!(tab.tr && tab.tr.lang), label: i18n.f('Translate to {language}', { language: langName(translateTarget()) }),
+      run: () => translateTab(state, tab, translateTarget()), original: () => showOriginalTab(state, tab) } : null)
   });
 
   if (tab.muted) wc.setAudioMuted(true);
@@ -1079,6 +1144,7 @@ function sync(state) {
     canGoBack: !!(nav && nav.canGoBack()),
     canGoForward: !!(nav && nav.canGoForward()),
     bookmarked: !!(t && store.isBookmarked(t.url)),
+    translate: t && /^https?:/.test(t.url || '') ? { show: !!(t.tr && t.tr.lang) || (!!t.pageLang && t.pageLang !== baseLang(translateTarget())), on: !!(t.tr && t.tr.lang && !t.tr.busy), busy: !!(t.tr && t.tr.busy), lang: t.tr && t.tr.lang, page: t.pageLang || (t.tr && t.tr.from) || '' } : null,
     bookmarks: store.get().bookmarks,
     canReopen: closedTabs.length > 0,
     spaceId: state.spaceId,
@@ -1088,7 +1154,7 @@ function sync(state) {
     blocks: blocksOn(),
     folders: state.isPrivate ? [] : foldersList().filter(f => !blocksOn() || f.spaceId === state.spaceId),
     tabs: spaceTabs(state).map(x => ({
-      id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] || x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
+      id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] ? i18n.t(PAGE_KINDS[pageKindOf(x.url)]) : x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
       favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping, page: !!pageKindOf(x.url), folderId: x.folderId || null
     }))
   });
@@ -1329,6 +1395,9 @@ function run(state, action, arg) {
     case 'removeHistory': store.removeHistory(Array.isArray(arg) ? arg : []); return refreshMenuSoon();
     case 'toggleAdblock': store.setting('adblock', !S('adblock')); syncAll(); broadcast('settings', uiSettings()); return wc?.reload();
     case 'shieldMenu': return shieldMenu(state);
+    case 'translateMenu': return translateMenu(state);
+    case 'translatePage': { const t = activeTab(state); return t && translateTab(state, t, arg || translateTarget()); }
+    case 'showOriginal': { const t = activeTab(state); return t && showOriginalTab(state, t); }
     case 'allowAds': setSiteAds(arg && arg.host, !!(arg && arg.allowed)); syncAll(); return broadcast('settings', uiSettings());
     case 'panel':
       state.panelOpen = !!arg; if (arg) hideSuggest(state); layout(state);
@@ -1594,7 +1663,8 @@ const ALLOWED = {
   memorySaver: [0, 15, 30, 60, 120],
   newTabPage: ['start', 'blank', 'home'],
   tabLayout: ['top', 'left', 'right'],
-  secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9']
+  secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9'],
+  language: ['auto', ...Object.keys(i18n.LANGS)]
 };
 const BOOLEANS = ['autoUpdate', 'adblock', 'showBookmarks', 'blockThirdPartyCookies', 'gpc', 'askDownload', 'httpsOnly', 'spellcheck',
   'safeBrowsing', 'downloadProtection', 'preload', 'verticalTabsCollapsed', 'hideGoogleSidebar', 'blocks'];
@@ -1650,6 +1720,8 @@ ipcMain.handle('getSettings', async () => ({
   cacheBytes: await session.defaultSession.getCacheSize().catch(() => 0),
   settings: uiSettings(),
   engines: Object.fromEntries(Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v.name])),
+  languages: Object.fromEntries(Object.entries(i18n.LANGS).map(([k, v]) => [k, v.name])),
+  systemLanguage: i18n.systemLang(),
   permissions: permissionList(),
   defaultBrowser: isDefaultBrowser(),
   update: updater.get(),
@@ -1664,6 +1736,20 @@ ipcMain.handle('getSettings', async () => ({
     userData: app.getPath('userData')
   }
 }));
+
+// Switch language live: rebuild the menus and reload Open Page's own pages (browser frame, menus, start pages).
+function applyLanguage() {
+  i18n.reset();
+  buildMenu();
+  for (const w of windows.values()) {
+    try { w.win.webContents.reload(); } catch {}
+    for (const t of w.tabs) if (t.view && /^openpage:/.test(t.url || '')) try { t.view.webContents.reload(); } catch {}
+  }
+  for (const ses of allSessions) applyAcceptLanguage(ses);
+  for (const wc of require('electron').webContents.getAllWebContents()) {
+    try { const u = wc.getURL(); if (/^openpage:\/\/(menu|suggest)\//.test(u)) wc.reload(); } catch {}
+  }
+}
 
 ipcMain.handle('setSetting', (e, key, value) => {
   if ((key === 'accent' || key === 'browserColor') && isHexColor(value)) value = value.toLowerCase();
@@ -1685,6 +1771,7 @@ ipcMain.handle('setSetting', (e, key, value) => {
   if (['showBookmarks', 'tabLayout', 'verticalTabsWidth', 'verticalTabsCollapsed'].includes(key)) { layoutAll(); for (const w of windows.values()) hideSuggest(w); }
   if (key === 'spellcheck') session.defaultSession.setSpellCheckerEnabled(value);
   if (key === 'secureDns') applySecureDns();
+  if (key === 'language') applyLanguage();
   if (key === 'blocks') {   // back on: show the block the current tab belongs to
     buildMenu();
     for (const w of windows.values()) { const t = !w.isPrivate && activeTab(w); if (t && t.spaceId) w.spaceId = t.spaceId; }
@@ -1837,7 +1924,7 @@ async function setupExtensions() {
           icon: details.icon && !details.icon.isEmpty() ? details.icon.resize({ width: 64 }) : undefined,
           buttons: ['Add extension', 'Cancel'], defaultId: 0, cancelId: 1,
           message: `Add “${details.localizedName}” to Open Page?`,
-          detail: perms.length ? 'It can:\n• ' + perms.join('\n• ') : 'It doesn\'t need any special permissions.'
+          detail: perms.length ? i18n.t('It can:') + '\n• ' + perms.map(p => i18n.t(p)).join('\n• ') : 'It doesn\'t need any special permissions.'
         });
         const allow = r.response === 0;
         if (allow) setTimeout(() => broadcast('extensions', extensionList()), 1500);
@@ -1972,6 +2059,7 @@ function buildMenu() {
         { label: 'Collapse/Expand Vertical Tabs', click: act('toggleSidebar') }
       ] },
       { label: 'Downloads', click: act('downloadsPanel') },
+      { label: 'Translate Page…', click: act('translateMenu') },
       { type: 'separator' },
       { label: 'Developer Tools', click: act('devtools') },
       { role: 'togglefullscreen' }
@@ -2069,7 +2157,7 @@ else {
         try {
           const { Notification } = require('electron');
           if (Notification.isSupported()) {
-            const n = new Notification({ title: 'Open Page update available', body: `Version ${st.version} is ready to install. Click to see what's new and update.`, silent: false });
+            const n = i18n.notification({ title: 'Open Page update available', body: `Version ${st.version} is ready to install. Click to see what's new and update.`, silent: false });
             n.on('click', () => runFocused('openPage', 'about'));
             n.show();
           }

@@ -1,0 +1,613 @@
+# One English string per line, exactly as Open Page shows it. {name} = a part that changes.
+# --- toolbar, tabs, side bar
+New Tab
+New tab
+New tab ({key})
+Close tab
+Close
+Mute tab
+Unmute tab
+Back ({key})
+Forward ({key})
+Reload ({key})
+Home
+Menu
+Tabs
+Ad blocker
+Connection
+Downloads
+Secure connection
+Not secure
+Bookmark this page ({key})
+Search {engine} or type a URL
+Find in page
+Search
+Search settings
+Settings sections
+Ad blocker is off. Click for options.
+Ad blocker: {n} ads & trackers blocked on this page. Click for options.
+Ads are allowed on this site. Click for options.
+Press {key} or the ☆ to bookmark a page · right-click here to add one
+Expand tabs ({key})
+Collapse tabs ({key})
+Drag to resize · double-click to reset
+New folder
+Folder options
+Drag tabs here
+Drop here to pin
+{name} — click to open, drag to move, right-click for options
+{name} — click to close, drag to move, right-click for options
+{name} (sleeping)
+Blocks — click to switch ({key})
+{name} · {profile} profile — click to switch blocks ({key})
+Block options — rename, color, profile, delete
+Block options
+Create a block
+Update
+Update available
+Relaunch to update
+Open Page {v} is downloaded — relaunch to finish (your tabs reopen)
+Open Page {v} is available — click to see it and update
+Restart to update to {v}
+Download Open Page {v}
+# --- menu drawer
+Open Page menu
+Close menu
+New window
+New private window
+Reopen closed tab
+History
+Bookmarks
+Extensions
+Chrome Web Store
+Clear browsing data…
+Print…
+Save page as…
+Zoom
+Zoom in
+Zoom out
+Developer tools
+Settings
+Report a problem…
+About Open Page
+Version {v}
+Relaunch to update to {v}
+Update to {v}
+# --- panels
+Report a Problem
+Clear history
+Click again to clear all
+No history yet
+Today
+Delete this day
+Remove from history
++ Add bookmark
+Bookmark current page
+1 bookmark · shown on the bookmarks bar in this order
+{n} bookmarks · shown on the bookmarks bar in this order
+Move up
+Move down
+Edit
+Delete
+No matching bookmarks
+No bookmarks yet. Add one above, or press {key} on any page.
+Edit bookmark
+Add bookmark
+Name
+Address
+My favourite site
+Enter a web address, like example.com
+Cancel
+Save
+Bookmark saved
+Bookmark added
+{done} of {total}
+Cancelled
+Failed
+Show in folder
+No downloads this session
+# --- settings: sections
+Updates
+Appearance
+Search & start
+Performance
+Security
+Privacy & security
+Site permissions
+Downloads & pages
+Clear data & reset
+About
+Blocks & profiles
+No settings match “{q}”
+# --- settings: updates & appearance
+Version {v} · <a href="#" data-open-about="">About Open Page</a>
+Download updates automatically
+Off: Open Page tells you when an update is available and waits for you to click Update. On: it downloads in the background, and you still choose when to relaunch.
+Language
+The language for menus, settings and Open Page’s own pages. Websites are also asked for this language.
+Automatic
+Theme
+Dark
+Light
+Liquid Glass
+Match System
+Glass style
+Linux has no native window blur, so Liquid Glass uses a painted backdrop.
+Uses Windows 11 Acrylic blur. Older Windows versions show a painted backdrop.
+Uses native macOS window blur, so your desktop shows through.
+Clear
+Frosted
+Tinted
+Tab layout
+Show tabs across the top, or as a vertical list on the left or right.
+Top
+Left
+Right
+Vertical tab width
+Or drag the edge of the tab list with your mouse. Double-click the edge to reset.
+Narrow
+Medium
+Wide
+Icons only
+Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.
+Browser color
+Color the whole browser — toolbar, tabs, side bar and menus. Pick a color or use the wheel for any color.
+No color
+Pick any color
+Browser color strength
+Soft
+Strong
+Bold
+Accent color
+Used for highlights, toggles and the active address bar.
+Side bar tint
+How much of the block color shows in the side tab list. Change a block’s color under Blocks & profiles, or from its ⋯ menu.
+None
+Show bookmarks bar
+Amber
+Orange
+Red
+Rose
+Pink
+Purple
+Violet
+Indigo
+Blue
+Sky
+Cyan
+Teal
+Green
+Lime
+Yellow
+Gray
+# --- settings: blocks
+Use Blocks
+Blocks group your tabs into separate sets, like Work and Personal. Turn this off to keep every tab in one list and hide the block button and menu. Your blocks are kept, so turning it back on puts every tab where it was.
+Blocks
+Each block is its own set of tabs with its own color. Switch with the block buttons, {keys}, or swipe sideways on the vertical tab list.
+Block name
+Profile for {name}
+Delete block (its tabs move to your first block)
++ Create block
+Profiles
+A profile keeps its own logins, cookies and site data, so you can be signed in to different accounts in different blocks (for example Work and Personal). History and bookmarks are shared. Extensions run in the main profile.
+Profile name
+{n} blocks · main profile
+1 block · main profile
+{n} blocks
+1 block
+Delete this profile and its cookies and site data
++ New profile
+Click to confirm
+Deletes its logins — click again
+# --- settings: search & start
+Default browser
+Open Page is your default browser.
+Open links from other apps in Open Page.
+✓ Default
+Make default
+Search engine
+Used by the address bar and the start page.
+New tabs open
+What you see when you press + or ⌘T / Ctrl+T.
+Start page
+Blank page
+Home page
+Opens when Open Page starts and when you press the Home button. Leave empty to use the start page.
+Open Page start page
+Hide Google’s homepage sidebar
+Removes the narrow strip down the left of google.com (logo, edit and settings buttons). Search results aren’t affected.
+On startup
+Open a new tab
+Continue where I left off
+Home page saved
+Open Page is now your default browser
+Choose Open Page in Windows Settings
+Confirm the change in the system dialog
+# --- settings: performance & security
+Memory Saver
+Tabs you haven’t used for a while go to sleep to free up memory and battery. They reload when you click them.
+Off
+After 15 minutes
+After 30 minutes
+After 1 hour
+After 2 hours
+Preload pages
+Connects to sites you’re about to visit while you type, so they open faster.
+Page cache
+Saved copies of images and scripts make return visits faster. Using {size} of up to 512 MB.
+Manage…
+Safe Browsing
+Warns you before opening known phishing and malware sites. Lists updated {when}.
+Warns you before opening known phishing and malware sites. Lists download automatically when you’re online.
+Download protection
+Asks before keeping files that can run programs (.exe, .dmg, .pkg, scripts…).
+Secure DNS
+Encrypts the lookups that turn site names into addresses, so your network can’t see or change them.
+Automatic (recommended)
+Quad9 (blocks malware)
+never
+just now
+{n} minutes ago
+1 hour ago
+{n} hours ago
+{n} days ago
+# --- settings: ad blocker
+Block ads
+Blocks ads, trackers and video ads (including on YouTube), and hides the empty boxes ads leave behind.
+Blocking level
+<b>Standard</b> blocks ads and trackers. <b>Strict</b> also removes cookie banners, newsletter pop-ups and other annoyances — a few sites may need to be allowed.
+Standard
+Strict
+Sites where ads are allowed
+Support a site you like, or fix one that doesn’t work with the ad blocker. You can also click the shield in the toolbar on any site.
+No sites yet.
+Remove
+Site to allow ads on
+Allow ads
+Filter lists
+EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters. Updated automatically every day.
+EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters. Updated automatically every day — last {when}.
+EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters, plus cookie-banner and annoyance lists. Updated automatically every day.
+EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters, plus cookie-banner and annoyance lists. Updated automatically every day — last {when}.
+Update now
+Updating…
+Filter lists updated
+# --- settings: privacy, permissions, downloads
+Block third-party cookies
+Stops other sites tracking you across the web. A few sites with embedded logins may need this off.
+Send "Do Not Track" and Global Privacy Control
+Asks websites not to sell or share your data.
+HTTPS-Only mode
+Always try the secure version of a site first. Falls back automatically if a site has no HTTPS.
+Check spelling
+Underline misspelled words in text boxes. Right-click for suggestions.
+Allowed: {what}
+Blocked: {what}
+Reset
+No saved permissions yet
+When a site asks for your camera, microphone, location, notifications or screen, your answer shows up here.
+use your camera
+use your microphone
+know your location
+show notifications
+see text and images you copy
+see and record your screen
+use your MIDI devices
+get full control of your MIDI devices
+know when you are actively using this device
+manage windows on all your displays
+open "{scheme}:" links in another app
+{site} wants to {what}
+ and
+Allow
+Block
+Private window: this choice is forgotten when the window closes.
+You can change this later in Settings → Site permissions.
+Remember this decision for this site
+Download location
+Change…
+Ask where to save each file
+Default page zoom
+# --- settings: clear data & about
+Cached images and files
+Open Page is using {size} of up to 512 MB to load pages faster.
+Clear cache
+Cache cleared
+Clear browsing data
+Choose what to delete. Private windows never save any of this.
+Browsing history
+Cookies & site data
+(signs you out of most sites)
+Cached images & files
+Download list
+Clear data
+Clearing…
+Browsing data cleared
+Reset Open Page
+Puts every setting back to how it was when you installed Open Page, removes saved site permissions, and deletes cookies, site data and the cache. Your bookmarks, history and extensions are kept unless you choose otherwise. Open Page restarts afterwards.
+Reset settings…
+Also delete history and bookmarks
+Reset and restart
+Resetting…
+Protected video (Widevine DRM)
+Ready
+Not included in this build
+Unavailable ({why})
+Automatic updates are not set up for this build.
+Open update page
+# --- extensions page
+Add extensions straight from Google’s store. Click “Add to Chrome” on any extension page.
+Open Web Store
+Installed ({n})
+No extensions yet
+Popular picks: uBlock Origin Lite, Dark Reader, Bitwarden, Grammarly, Google Translate.
+Extension buttons appear in the toolbar next to the ad blocker shield. Most extensions work; a few that depend on Chrome-only features may not. Private windows run without extensions.
+Options
+# --- about & updates
+Checking for updates…
+Open Page is up to date
+Open Page is up to date.
+Last checked {when}
+Check again
+Updating to version {v}…
+Verifying…
+Nearly up to date! Relaunch Open Page to finish updating.
+Version {v} is downloaded. Your tabs reopen after the relaunch.
+Relaunch
+Update available: Open Page {v}
+You're on {v}. Click Update to download it, then relaunch when you're ready.
+Download the new version from openpagebrowser.com.
+Download update
+Could not check for updates
+Try again
+Version {v} ({arch}) · Chromium {c}
+Apple silicon
+64-bit
+Open Page checks for updates and lets you know when one is ready to install. <a href="#" data-ext="https://openpagebrowser.com/">openpagebrowser.com</a>
+Privacy Policy
+Terms of Use
+Updates are disabled while running from source.
+Updater module missing.
+Downloading version {v}…
+Version {v} is available.
+Downloading update… {n}%
+Version {v} is ready. Relaunch to finish updating.
+Version {v} needs macOS 13 (Ventura) or later. Update macOS to get it — this version keeps working.
+Move Open Page to your Applications folder to update automatically.
+Verifying update…
+Downloaded file is corrupted. Try again.
+Open Page update available
+Version {v} is ready to install. Click to see what's new and update.
+# --- report a problem
+Something broken, slow or odd? Tell us what happened and we'll look into it.
+What went wrong?
+e.g. Videos on example.com won't play — I see a black screen after clicking Play.
+Your email
+(optional, only if you'd like a reply)
+Include the page I was on
+Include a screenshot of that page
+Screenshot that would be sent
+Also sent: Open Page {v} · {os} ({arch}) · Ad blocker: {state}
+on
+off
+Send report
+Reports are handled under our <a href="#" data-ext="https://openpagebrowser.com/privacy-policy/">Privacy Policy</a>. Pages and screenshots are only sent if you tick their boxes.
+Please describe the problem.
+That email address doesn't look right (or leave it empty).
+Sending…
+Sending failed. Please try again.
+Thanks — report sent
+It goes straight to the Open Page team. If you left your email, we may write back with questions or a fix.
+Report something else
+Reporting is not set up in this build.
+Could not reach openpagebrowser.com. Check your connection and try again.
+# --- start, error and warning pages
+Search privately with DuckDuckGo
+Search privately with Startpage
+Search with {engine}
+Page Shield blocks ads & trackers automatically.
+Can't reach this page
+Check the address and your internet connection.
+Error:
+Unknown
+This page crashed
+Something on the page stopped working. Reloading usually fixes it.
+Reload page
+Dangerous site ahead
+Dangerous site blocked
+Open Page stopped <code id="host"></code> because it's on a list of sites known for phishing (stealing passwords or card details) or spreading malware.
+Open Page stopped <code id="host">{host}</code> because it's on a list of sites known for phishing (stealing passwords or card details) or spreading malware.
+Back to safety
+Details
+The site might trick you into installing software or revealing personal information. If you understand the risk and trust this site anyway, you can <a class="more" id="proceed" href="#">visit this unsafe site</a>.
+— {engine} search
+# --- native menus
+File
+View
+Window
+Help
+New Window
+New Private Window
+Save Page As…
+Reload
+Force Reload
+Actual Size
+Zoom In
+Zoom Out
+Show/Hide Bookmarks Bar
+Tabs on Top
+Vertical Tabs on Left
+Vertical Tabs on Right
+Collapse/Expand Vertical Tabs
+Developer Tools
+Back
+Forward
+Reopen Closed Tab
+Recently Closed
+Recently Visited
+Show Full History
+Clear Browsing Data…
+Bookmark This Tab
+Bookmark This Page
+Bookmark Manager
+Show Bookmarks Bar
+No bookmarks yet
+Open
+Open in New Tab
+Open in New Window
+Edit…
+Copy Link
+Add Bookmark…
+Settings…
+Check for Updates…
+Next Block
+Previous Block
+Create Block
+Delete This Block…
+Edit Blocks & Profiles…
+Open Page Website
+Report a Problem…
+Duplicate
+Pin Tab
+Unpin Tab
+Mute Tab
+Unmute Tab
+Bookmark Tab
+Add to Folder
+New Folder
+{name} (pinned)
+Remove from Folder
+Move Tab to Block
+Move Tab to New Window
+Close Tab
+Close Other Tabs
+Close Tabs Below
+New Tab in Folder
+Rename Folder
+Pin Folder
+Unpin Folder
+Expand Folder
+Collapse Folder
+Delete Folder (Keep Tabs)
+Delete Folder and Close {n} Tabs
+Delete Folder and Close 1 Tab
+Switch to This Block
+Rename / Edit…
+Color
+More Colors…
+Profile
+New Profile
+Delete Block
+Ad blocker is off
+Ad blocker is on
+Ad Blocker On
+Standard — ads and trackers
+Strict — also cookie banners and pop-ups
+Ads allowed on {site}
+Block Ads on {site}
+{n} ads and trackers blocked on this page
+1 ad and tracker blocked on this page
+Clear Data for {site}…
+Ad Blocker Settings…
+Clear cookies and saved data for {site}?
+You will be signed out of this site. Other sites are not affected.
+Clear Data
+Delete the block “{name}”?
+Its tabs move to your first block. Nothing else is deleted.
+Its tabs and folders move to your first block. Nothing else is deleted.
+Keep
+Discard
+“{file}” can run programs on your computer.
+It's from {from}. Only keep it if you trust where it came from.
+It's from {from} over an insecure connection. Only keep it if you trust where it came from.
+Only keep it if you trust where it came from.
+Add “{name}” to Open Page?
+Add extension
+It can:
+It doesn't need any special permissions.
+Remove “{name}”?
+You can add it again from the Chrome Web Store.
+Read and change all your data on all websites
+Read your browsing history
+Read and change your browsing history
+Read and change your bookmarks
+Manage your downloads
+Display notifications
+Read data you copy and paste
+Modify data you copy and paste
+Read and change cookies
+Watch and change network requests
+Block content on any page
+Communicate with cooperating native applications
+Detect your physical location
+Change your privacy-related settings
+Manage your apps, extensions, and themes
+Change your proxy settings
+Access the page debugger backend
+Read a list of your most frequently visited websites
+Change settings that control websites' access to features
+Read and change your data on {sites}
+Web Page, Complete
+Continue where you left off
+# --- page right-click menu
+No spelling suggestions
+Add to Dictionary
+Open Link in New Tab
+Open Link in New Window
+Open Link in Private Window
+Save Link As…
+Copy Email Address
+Copy Link Address
+Open Image in New Tab
+Save Image As…
+Copy Image
+Copy Image Address
+Video
+Audio
+Open {kind} in New Tab
+Save {kind} As…
+Copy {kind} Address
+Undo
+Redo
+Cut
+Copy
+Paste
+Paste and Match Style
+Select All
+Search for “{q}”
+View Page Source
+Inspect
+# --- roles (menus Electron fills in)
+Toggle Developer Tools
+Toggle Full Screen
+Minimize
+Close Window
+Quit Open Page
+Bring All to Front
+Hide Open Page
+Hide Others
+Show All
+Services
+Start Speaking
+Stop Speaking
+Speech
+# --- added
+1 tab
+{n} tabs
+standard
+strict
+# --- translate pages
+This page is in {language}
+Translate to {language}
+Show Original
+Translate To
+Always Translate {language}
+Translations by Google Translate
+Translate Page…
+Couldn’t translate this page
+Check your internet connection and try again.
+Translate this page
+Translating…
+Translated — click to show the original or pick another language
+OK
