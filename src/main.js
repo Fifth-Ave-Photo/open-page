@@ -624,8 +624,7 @@ function createWindow({ isPrivate = false, url, urls, restoreTabs } = {}) {
         folderId: x.folderId && folderById(x.folderId) && folderById(x.folderId).spaceId === x.spaceId ? x.folderId : null });
       const st = state.tabs[state.tabs.length - 1];
       if (!st.favicon) {           // saved before icons were kept: look up the site's icon without waking the tab
-        let ico = null; try { const o = new URL(x.url); if (/^https?:$/.test(o.protocol)) ico = o.origin + '/favicon.ico'; } catch {}
-        if (ico) faviconData(ico, session.defaultSession).then(d => { if (d && !st.favicon) { st.favicon = d; sync(state); } });
+        siteIcon(x.url).then(d => { if (d && !st.favicon) { st.favicon = d; sync(state); } });
       }
     }
     const list = urls && urls.length ? urls : [url];
@@ -1294,6 +1293,18 @@ function faviconData(url, ses) {
   if (favCache.size > 400) favCache.delete(favCache.keys().next().value);
   p.then(d => { if (!d) setTimeout(() => favCache.delete(url), 60000); });   // retry failures later
   return p;
+}
+
+// Icon for a sleeping tab without loading its page: the site's /favicon.ico, else a public icon service.
+async function siteIcon(url) {
+  let o; try { o = new URL(url); } catch { return null; }
+  if (!/^https?:$/.test(o.protocol) || !o.hostname) return null;
+  const ses = session.defaultSession, h = encodeURIComponent(o.hostname);
+  for (const u of [o.origin + '/favicon.ico', `https://www.google.com/s2/favicons?domain=${h}&sz=32`, `https://icons.duckduckgo.com/ip3/${h}.ico`]) {
+    const d = await faviconData(u, ses);
+    if (d && d.length > 60) return d;           // skip empty images
+  }
+  return null;
 }
 
 function handleShortcut(state, e, input) {
