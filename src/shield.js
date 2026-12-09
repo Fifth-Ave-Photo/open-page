@@ -6,10 +6,12 @@
 const { app, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { FiltersEngine, Request, adsAndTrackingLists } = require('@ghostery/adblocker');
+const { FiltersEngine, Request, adsAndTrackingLists, fullLists } = require('@ghostery/adblocker');
 const fallback = require('./blocklist');
+const { parse } = require('tldts-experimental');   // ships with the Ghostery engine
 
 const BUNDLED = path.join(__dirname, '..', 'assets', 'filters', 'ads-tracking.bin');
+const BUNDLED_STRICT = path.join(__dirname, '..', 'assets', 'filters', 'full.bin');
 const BUNDLED_META = path.join(__dirname, '..', 'assets', 'filters', 'meta.json');
 const dir = () => path.join(app.getPath('userData'), 'filters');
 const SECURITY_LISTS = [
@@ -22,7 +24,7 @@ const SECURITY_LISTS = [
 ];
 const DAY = 24 * 60 * 60 * 1000;
 
-let ads = null, security = null;
+let ads = null, strict = null, security = null;   // ads = Standard, strict = Standard + cookie banners & annoyances
 const status = { adsSource: 'built-in list', adsUpdated: null, securityUpdated: null, error: null };
 
 const TYPE = {
@@ -41,15 +43,20 @@ function init() {
   const cached = path.join(dir(), 'ads-tracking.bin');
   let bundledTime = 0;
   try { bundledTime = Date.parse(JSON.parse(fs.readFileSync(BUNDLED_META, 'utf8')).updated) || 0; } catch {}
-  if (mtime(cached) > bundledTime) { ads = loadEngine(cached); if (ads) Object.assign(status, { adsSource: 'filter lists', adsUpdated: new Date(mtime(cached)).toISOString() }); }
+  // Engines saved before 2.0.9 have no element-hiding rules: only use a downloaded copy that has them.
+  const withCosmetics = (e) => e && e.config && e.config.loadCosmeticFilters ? e : null;
+  if (mtime(cached) > bundledTime) { ads = withCosmetics(loadEngine(cached)); if (ads) Object.assign(status, { adsSource: 'filter lists', adsUpdated: new Date(mtime(cached)).toISOString() }); }
   if (!ads) { ads = loadEngine(BUNDLED); if (ads) Object.assign(status, { adsSource: 'filter lists', adsUpdated: bundledTime ? new Date(bundledTime).toISOString() : null }); }
+  const cachedStrict = path.join(dir(), 'full.bin');
+  if (mtime(cachedStrict) > bundledTime) strict = withCosmetics(loadEngine(cachedStrict));
+  if (!strict) strict = loadEngine(BUNDLED_STRICT);
   const sec = path.join(dir(), 'security.bin');
   security = loadEngine(sec);
   if (security) status.securityUpdated = new Date(mtime(sec)).toISOString();
 
   // Refresh in the background shortly after launch, then daily.
   const due = (f) => Date.now() - mtime(f) > DAY;
-  setTimeout(() => { if (due(cached) || due(sec)) refresh().catch(() => {}); }, 8000).unref?.();
+  setTimeout(() => { if (due(cached) || due(cachedStrict) || due(sec)) refresh().catch(() => {}); }, 8000).unref?.();
   setInterval(() => refresh().catch(() => {}), DAY).unref?.();
 }
 
@@ -65,9 +72,12 @@ async function fetchFirst(urls) {
 async function refresh() {
   fs.mkdirSync(dir(), { recursive: true });
   try {
-    const engine = await FiltersEngine.fromLists(fetcher, adsAndTrackingLists, { enableCompression: true, loadCosmeticFilters: false });
+    const engine = await FiltersEngine.fromLists(fetcher, adsAndTrackingLists, { enableCompression: true, loadCosmeticFilters: true });
     fs.writeFileSync(path.join(dir(), 'ads-tracking.bin'), Buffer.from(engine.serialize()));
     ads = engine;
+    const full = await FiltersEngine.fromLists(fetcher, fullLists, { enableCompression: true, loadCosmeticFilters: true });
+    fs.writeFileSync(path.join(dir(), 'full.bin'), Buffer.from(full.serialize()));
+    strict = full;
     Object.assign(status, { adsSource: 'filter lists', adsUpdated: new Date().toISOString(), error: null });
   } catch (e) { status.error = 'Could not update ad lists'; }
   try {
@@ -82,14 +92,44 @@ async function refresh() {
   return status;
 }
 
+const engineFor = (level) => (level === 'strict' && strict) || ads;
+
 // Ads & trackers for sub-resources. Returns { block, redirect }.
-function match(url, sourceUrl, resourceType) {
-  if (!ads) return { block: fallback.isBlocked(url) };
+function match(url, sourceUrl, resourceType, level) {
+  const eng = engineFor(level);
+  if (!eng) return { block: fallback.isBlocked(url) };
   try {
-    const r = ads.match(Request.fromRawDetails({ url, sourceUrl: sourceUrl || undefined, type: TYPE[resourceType] || 'other' }));
+    const r = eng.match(Request.fromRawDetails({ url, sourceUrl: sourceUrl || undefined, type: TYPE[resourceType] || 'other' }));
     if (r.redirect && r.redirect.dataUrl) return { block: true, redirect: r.redirect.dataUrl };
     return { block: !!r.match };
   } catch { return { block: false }; }
+}
+
+// Element hiding (empty ad boxes, sponsored posts) and ad-stripping scripts (e.g. YouTube) for one page/frame.
+function cosmetics(url, level) {
+  const eng = engineFor(level);
+  if (!eng) return null;
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const p = parse(url);
+    const hostname = p.hostname || u.hostname, domain = p.domain || hostname;
+    const r = eng.getCosmeticsFilters({ url, hostname, domain, getBaseRules: true, getInjectionRules: true, getExtendedRules: false, getRulesFromDOM: false, getRulesFromHostname: true });
+    if (!r || !r.active) return null;
+    return { styles: r.styles || '', scripts: r.scripts || [] };
+  } catch { return null; }
+}
+
+// Generic element hiding, chosen from the class names / ids / links actually present in the page.
+function cosmeticsForDom(url, level, { classes, ids, hrefs }) {
+  const eng = engineFor(level);
+  if (!eng) return '';
+  try {
+    const p = parse(url);
+    const hostname = p.hostname || '', domain = p.domain || hostname;
+    const r = eng.getCosmeticsFilters({ url, hostname, domain, classes, ids, hrefs, getBaseRules: false, getInjectionRules: false, getExtendedRules: false, getRulesFromDOM: true, getRulesFromHostname: false });
+    return r && r.active ? r.styles || '' : '';
+  } catch { return ''; }
 }
 
 // Phishing / malware pages (and uBlock's "badware" list for whole pages).
@@ -102,4 +142,4 @@ function isDangerous(url) {
   return false;
 }
 
-module.exports = { init, refresh, match, isDangerous, status: () => ({ ...status, securityReady: !!security }) };
+module.exports = { init, refresh, match, cosmetics, cosmeticsForDom, isDangerous, status: () => ({ ...status, securityReady: !!security }) };

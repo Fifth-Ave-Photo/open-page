@@ -21,6 +21,8 @@ const DEFAULTS = {
     theme: 'dark',            // dark | light | glass | system
     glassStyle: 'clear',      // clear | frosted | tinted   (Liquid Glass only)
     accent: 'amber',          // a palette name (amber, blue, …) or any #rrggbb
+    adblockLevel: 'standard', // standard (ads + trackers) | strict (also cookie banners & annoyances)
+    adblockAllow: [],         // sites where ads are allowed (hostnames)
     browserColor: 'none',     // color blended into the whole browser frame: none | palette name | #rrggbb
     browserTint: 'medium',    // soft | medium | strong | bold
     sidebarTint: 'normal',    // how much of the block color tints the side tab list: off | soft | normal | strong

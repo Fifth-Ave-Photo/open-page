@@ -227,7 +227,8 @@ function setupSession(ses, isPrivate) {
     if (d.resourceType !== 'mainFrame' && S('adblock')) {
       const hit = wcIndex.get(d.webContentsId);
       const source = hit && !isInternal(hit.tab.url) ? hit.tab.url : (d.referrer || '');
-      const r = shield.match(d.url, source, d.resourceType);
+      if (source && adsAllowedOn(source)) return cb({});
+      const r = shield.match(d.url, source, d.resourceType, adLevel());
       if (r.block) {
         if (hit) { hit.tab.blocked++; sync(hit.state); }
         return cb(r.redirect ? { redirectURL: r.redirect } : { cancel: true });
@@ -353,6 +354,54 @@ const PALETTE = { amber: '#f5b942', orange: '#ff8a3d', red: '#ff5d5d', rose: '#f
   blue: '#4c8dff', sky: '#38bdf8', cyan: '#22d3ee', teal: '#2ec4c4', green: '#3ecf8e', lime: '#a3e635', yellow: '#facc15', gray: '#9aa1ae' };
 const SPACE_COLORS = Object.keys(PALETTE);
 const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+/* ---------------- ad blocker: level + per-site allow list ---------------- */
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const adsAllowedOn = (url) => {
+  const h = hostOf(url); if (!h) return false;
+  return (S('adblockAllow') || []).some(a => h === a || h.endsWith('.' + a));
+};
+const adblockOn = (pageUrl) => !!S('adblock') && !adsAllowedOn(pageUrl);
+const adLevel = () => (S('adblockLevel') === 'strict' ? 'strict' : 'standard');
+function setSiteAds(host, allowed) {
+  host = String(host || '').replace(/^www\./, '').toLowerCase();
+  if (!host) return;
+  const list = (S('adblockAllow') || []).filter(a => a !== host);
+  if (allowed) list.push(host);
+  store.setting('adblockAllow', list.sort());
+}
+function shieldMenu(state) {
+  const t = activeTab(state), url = t && t.url, host = hostOf(url), web = /^https?:/.test(url || '');
+  const reload = () => { const wc = t && t.view && t.view.webContents; if (wc && !wc.isDestroyed()) wc.reload(); };
+  const after = () => { syncAll(); broadcast('settings', uiSettings()); reload(); };
+  const blocked = t && t.blocked || 0;
+  Menu.buildFromTemplate([
+    { label: !S('adblock') ? 'Ad blocker is off' : !web ? 'Ad blocker is on' : adsAllowedOn(url) ? `Ads allowed on ${host}` : `${blocked} ad${blocked === 1 ? '' : 's'} and tracker${blocked === 1 ? '' : 's'} blocked on this page`, enabled: false },
+    { type: 'separator' },
+    ...(web && S('adblock') ? [{ label: `Block Ads on ${host}`, type: 'checkbox', checked: !adsAllowedOn(url), click: (mi) => { setSiteAds(host, !mi.checked); after(); } }] : []),
+    { label: 'Ad Blocker On', type: 'checkbox', checked: !!S('adblock'), click: (mi) => { store.setting('adblock', mi.checked); after(); } },
+    { type: 'separator' },
+    { label: 'Standard — ads and trackers', type: 'radio', checked: adLevel() === 'standard', enabled: !!S('adblock'), click: () => { store.setting('adblockLevel', 'standard'); after(); } },
+    { label: 'Strict — also cookie banners and pop-ups', type: 'radio', checked: adLevel() === 'strict', enabled: !!S('adblock'), click: () => { store.setting('adblockLevel', 'strict'); after(); } },
+    { type: 'separator' },
+    { label: 'Ad Blocker Settings…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secAdblock'), 350); } }
+  ]).popup({ window: state.win });
+}
+// Element hiding + ad-stripping scripts, asked for by the page preload (webstore-compat.js) as each frame starts.
+ipcMain.on('op-cosmetics', (e, frameUrl) => {
+  try {
+    const top = e.sender.getURL() || frameUrl;
+    e.returnValue = adblockOn(top) && /^https?:/.test(frameUrl || '') ? shield.cosmetics(frameUrl, adLevel()) : null;
+  } catch { e.returnValue = null; }
+});
+
+ipcMain.handle('op-cosmetics-dom', (e, frameUrl, dom) => {
+  try {
+    if (!adblockOn(e.sender.getURL() || frameUrl) || !/^https?:/.test(frameUrl || '') || !dom) return '';
+    const clean = (a) => (Array.isArray(a) ? a.filter(x => typeof x === 'string' && x.length < 200).slice(0, 2000) : []);
+    return shield.cosmeticsForDom(frameUrl, adLevel(), { classes: clean(dom.classes), ids: clean(dom.ids), hrefs: clean(dom.hrefs) });
+  } catch { return ''; }
+});
+
 const frameTint = (state) => (state && state.isPrivate) || !S('browserColor') || S('browserColor') === 'none' ? null
   : { c: colorHex(S('browserColor')), p: ({ soft: 8, medium: 16, strong: 28, bold: 42 })[S('browserTint')] || 16 };
 const colorHex = (c) => (isHexColor(c) ? c.toLowerCase() : PALETTE[c] || PALETTE.amber);
@@ -979,7 +1028,8 @@ function sync(state) {
   state.win.webContents.send('tabs', {
     activeId: state.activeId,
     isPrivate: state.isPrivate,
-    adblock: S('adblock'),
+    adblock: !!t && adblockOn(t.url),
+    adblockGlobal: !!S('adblock'),
     searchName: engine().name,
     canGoBack: !!(nav && nav.canGoBack()),
     canGoForward: !!(nav && nav.canGoForward()),
@@ -1201,6 +1251,8 @@ function run(state, action, arg) {
     case 'moveBookmark': store.moveBookmark(arg.url, arg.delta); return syncAll();
     case 'removeHistory': store.removeHistory(Array.isArray(arg) ? arg : []); return refreshMenuSoon();
     case 'toggleAdblock': store.setting('adblock', !S('adblock')); syncAll(); broadcast('settings', uiSettings()); return wc?.reload();
+    case 'shieldMenu': return shieldMenu(state);
+    case 'allowAds': setSiteAds(arg && arg.host, !!(arg && arg.allowed)); syncAll(); return broadcast('settings', uiSettings());
     case 'panel':
       state.panelOpen = !!arg; if (arg) hideSuggest(state); layout(state);
       if (!arg && wc) wc.focus();
@@ -1458,6 +1510,7 @@ const ALLOWED = {
   sidebarTint: ['off', 'soft', 'normal', 'strong'],
   browserColor: ['none', ...Object.keys(PALETTE)],
   browserTint: ['soft', 'medium', 'strong', 'bold'],
+  adblockLevel: ['standard', 'strict'],
   search: Object.keys(SEARCH_ENGINES),
   startup: ['newtab', 'restore'],
   defaultZoom: [75, 90, 100, 110, 125, 150, 175, 200],

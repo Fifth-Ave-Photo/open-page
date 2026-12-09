@@ -1,7 +1,49 @@
 // Chrome Web Store compatibility. The store only offers "Add to Chrome" when the browser's brand
 // hints (navigator.userAgentData) include "Google Chrome". Open Page runs the same Chromium engine,
 // so on the Web Store only we add that brand. Every other site sees the normal Chromium hints.
-const { webFrame } = require('electron');
+const { webFrame, ipcRenderer } = require('electron');
+
+// Ad blocker: hide ad boxes and run ad-stripping scripts (YouTube etc.) as the page starts.
+// The browser decides (on/off, per-site allow, Standard/Strict); this only applies the answer.
+if (/^https?:$/.test(location.protocol)) {
+  try {
+    const c = ipcRenderer.sendSync('op-cosmetics', location.href);
+    if (c) {
+      if (c.styles) {   // as early as possible, and again once the document exists (an insert before that can be lost)
+        try { webFrame.insertCSS(c.styles, { cssOrigin: 'user' }); } catch {}
+        document.addEventListener('readystatechange', () => { try { webFrame.insertCSS(c.styles, { cssOrigin: 'user' }); } catch {} }, { once: true });
+      }
+      for (const js of c.scripts || []) webFrame.executeJavaScript(js).catch(() => {});
+    }
+    if (c) {
+      // Hide generic ad boxes: report new class names / ids / links as the page builds, get matching hiding rules back.
+      const seen = { classes: new Set(), ids: new Set(), hrefs: new Set() };
+      let pending = null;
+      const scan = (root) => {
+        const fresh = { classes: [], ids: [], hrefs: [] };
+        const add = (k, v) => { if (v && !seen[k].has(v)) { seen[k].add(v); fresh[k].push(v); } };
+        const els = root.querySelectorAll ? root.querySelectorAll('[class],[id],a[href]') : [];
+        const one = (el) => {
+          if (el.classList) for (const cl of el.classList) add('classes', cl);
+          if (el.id) add('ids', el.id);
+          if (el.tagName === 'A' && el.href) add('hrefs', el.href);
+        };
+        if (root.nodeType === 1) one(root);
+        for (let i = 0; i < els.length && i < 5000; i++) one(els[i]);
+        if (fresh.classes.length || fresh.ids.length || fresh.hrefs.length)
+          ipcRenderer.invoke('op-cosmetics-dom', location.href, fresh).then((css) => { if (css) webFrame.insertCSS(css, { cssOrigin: 'user' }); }).catch(() => {});
+      };
+      const queue = [];
+      const flush = () => { pending = null; const roots = queue.splice(0); for (const r of roots) if (r.isConnected !== false) scan(r); };
+      const later = (r) => { queue.push(r); if (!pending) pending = setTimeout(flush, 120); };
+      document.addEventListener('DOMContentLoaded', () => {
+        scan(document.documentElement);
+        new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) later(n); })
+          .observe(document.documentElement, { childList: true, subtree: true });
+      }, { once: true });
+    }
+  } catch {}
+}
 
 if (location.hostname === 'chromewebstore.google.com') {
   webFrame.executeJavaScript(`(() => {

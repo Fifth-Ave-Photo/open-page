@@ -121,9 +121,9 @@ function renderToolbar() {
   $('#star').classList.toggle('on', !!state.bookmarked);
   $('#star').disabled = !t?.url;
   $('#shield').classList.toggle('on', !!state.adblock);
-  $('#shield').title = state.adblock
-    ? `Page Shield is ON — ${t?.blocked || 0} ads & trackers blocked on this page. Click to turn off.`
-    : 'Page Shield is OFF. Click to block ads & trackers.';
+  $('#shield').title = !state.adblockGlobal ? 'Ad blocker is off. Click for options.'
+    : state.adblock ? `Ad blocker: ${t?.blocked || 0} ads & trackers blocked on this page. Click for options.`
+    : 'Ads are allowed on this site. Click for options.';
   $('#blocked').textContent = state.adblock && t?.blocked ? (t.blocked > 99 ? '99+' : t.blocked) : '';
 }
 
@@ -471,7 +471,7 @@ $('#forward').onclick = () => api.send('forward');
 $('#reload').onclick = () => api.send(active()?.loading ? 'stop' : 'reload');
 $('#home').onclick = () => { closeOverlays(); api.send('home'); };
 $('#star').onclick = () => api.send('toggleBookmark');
-$('#shield').onclick = () => api.send('toggleAdblock');
+$('#shield').onclick = () => api.send('shieldMenu');
 $('#dlBtn').onclick = () => togglePanel('downloads');
 $('#menuBtn').onclick = () => {
   // Native menu: drawn by the OS above the page, so nothing gets hidden.
@@ -784,13 +784,22 @@ function renderSettings() {
       ${set('Secure DNS', 'Encrypts the lookups that turn site names into addresses, so your network can’t see or change them.',
         `<select class="sel" data-select="secureDns">${[['automatic', 'Automatic (recommended)'], ['cloudflare', 'Cloudflare'], ['google', 'Google'], ['quad9', 'Quad9 (blocks malware)'], ['off', 'Off']].map(([v, l]) =>
           `<option value="${v}" ${s.secureDns === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-      ${set('Page Shield filter lists', `EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters. ${settingsMeta.shield.adsUpdated ? 'Updated ' + esc(ago(settingsMeta.shield.adsUpdated)) + '.' : ''}`,
+    </div>
+
+    <h3 id="secAdblock">Ad blocker</h3>
+    <div class="card">
+      ${set('Block ads', 'Blocks ads, trackers and video ads (including on YouTube), and hides the empty boxes ads leave behind.', toggle('adblock', s.adblock))}
+      ${s.adblock ? set('Blocking level', '<b>Standard</b> blocks ads and trackers. <b>Strict</b> also removes cookie banners, newsletter pop-ups and other annoyances — a few sites may need to be allowed.',
+        seg('adblockLevel', [['standard', 'Standard'], ['strict', 'Strict']], s.adblockLevel || 'standard')) : ''}
+      <div class="set col"><div class="lbl"><b>Sites where ads are allowed</b><span>Support a site you like, or fix one that doesn’t work with the ad blocker. You can also click the shield in the toolbar on any site.</span></div>
+        <div class="allow-list">${(s.adblockAllow || []).length ? (s.adblockAllow || []).map(h => `<div class="allow-row"><span>${esc(h)}</span><button class="ghost small" data-unallow="${esc(h)}">Remove</button></div>`).join('') : '<div class="note">No sites yet.</div>'}
+          <form id="allowForm" class="allow-add"><input class="txt" id="allowInput" placeholder="example.com" spellcheck="false" autocomplete="off" aria-label="Site to allow ads on"><button class="ghost">Allow ads</button></form></div></div>
+      ${set('Filter lists', `EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin filters${s.adblockLevel === 'strict' ? ', plus cookie-banner and annoyance lists' : ''}. Updated automatically every day${settingsMeta.shield.adsUpdated ? ' — last ' + esc(ago(settingsMeta.shield.adsUpdated)) : ''}.`,
         '<button class="ghost" id="filtersBtn">Update now</button>')}
     </div>
 
     <h3>Privacy &amp; security</h3>
     <div class="card">
-      ${set('Page Shield', 'Block ads and trackers on every page.', toggle('adblock', s.adblock))}
       ${set('Block third-party cookies', 'Stops other sites tracking you across the web. A few sites with embedded logins may need this off.', toggle('blockThirdPartyCookies', s.blockThirdPartyCookies))}
       ${set('Send "Do Not Track" and Global Privacy Control', 'Asks websites not to sell or share your data.', toggle('gpc', s.gpc))}
       ${set('HTTPS-Only mode', 'Always try the secure version of a site first. Falls back automatically if a site has no HTTPS.', toggle('httpsOnly', s.httpsOnly))}
@@ -922,7 +931,7 @@ const SET_ICONS = {
   about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>'
 };
 const setIcon = (t) => {
-  const k = /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
+  const k = /ad blocker/i.test(t) ? 'security' : /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
     : /permission/i.test(t) ? 'permissions' : /privacy/i.test(t) ? 'privacy' : /security/i.test(t) ? 'security' : /download/i.test(t) ? 'downloads'
     : /clear|reset/i.test(t) ? 'clear' : 'about';
   return `<svg viewBox="0 0 24 24">${SET_ICONS[k]}</svg>`;
@@ -1072,6 +1081,18 @@ panelBody.addEventListener('click', async (e) => {
     return;
   }
 });
+// Ad blocker allow list
+panelBody.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-unallow]');
+  if (b) api.send('allowAds', { host: b.dataset.unallow, allowed: false });
+});
+panelBody.addEventListener('submit', (e) => {
+  if (e.target.id !== 'allowForm') return;
+  e.preventDefault();
+  let h = ($('#allowInput').value || '').trim().toLowerCase();
+  try { h = new URL(/^[a-z]+:\/\//.test(h) ? h : 'https://' + h).hostname; } catch { h = ''; }
+  if (h && h.includes('.')) api.send('allowAds', { host: h, allowed: true });
+});
 function pickColor(pick, color) {
   if (pick === 'accent') return api.setSetting('accent', color);
   if (pick === 'browser') return api.setSetting('browserColor', color);
@@ -1120,7 +1141,7 @@ function renderExtensions() {
     </div>
     <h3>Installed (${extList.length})</h3>
     <div class="card">${rows || set('No extensions yet', 'Popular picks: uBlock Origin Lite, Dark Reader, Bitwarden, Grammarly, Google Translate.', '')}</div>
-    <p class="note" style="margin:14px 6px">Extension buttons appear in the toolbar next to Page Shield. Most extensions work; a few that depend on Chrome-only features may not. Private windows run without extensions.</p>
+    <p class="note" style="margin:14px 6px">Extension buttons appear in the toolbar next to the ad blocker shield. Most extensions work; a few that depend on Chrome-only features may not. Private windows run without extensions.</p>
   </div>`;
 }
 api.on('extensions', (list) => { extList = list; if (panelKind === 'extensions') renderExtensions(); });
