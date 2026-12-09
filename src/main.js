@@ -1114,34 +1114,64 @@ function toUrl(text) {
   return searchUrl(text);
 }
 
+// Address-bar suggestions, Chrome-style: a site's home page beats its deep links, sign-in/logout and other one-off
+// pages (long tracking or session URLs) are left out, at most two results per site, and the best site is offered
+// for inline completion ("net" → "netflix.com").
+const NOISY_PATH = /\/(log-?in|log-?out|sign-?in|sign-?out|sign-?up|auth|oauth2?|sso|callback|verify|challenge|session)(\/|$|\?)/i;
 function computeSuggestions(state, q) {
   q = (q || '').trim();
   if (!q) return [];
   const ql = q.toLowerCase();
+  const typingHost = !/\s/.test(q) && !q.includes('/');
   const items = [looksLikeUrl(q)
     ? { type: 'url', url: toUrl(q) }
     : { type: 'search', text: q, engine: engine().name, url: searchUrl(q) }];
   const seen = new Set([items[0].url]);
-  const cands = [];
+  const history = state.isPrivate ? [] : store.get().history.slice(0, 3000);
+  const visits = new Map();                                      // host → number of visits (frequency)
+  for (const h of history) { try { const k = new URL(h.url).hostname.replace(/^www\./, ''); visits.set(k, (visits.get(k) || 0) + 1); } catch {} }
+  const cands = [], perHost = new Map(), roots = new Map();
   const consider = (e, isBm) => {
     if (!e || !e.url || seen.has(e.url) || isInternal(e.url)) return;
-    let host = '', rest = e.url;
-    try { const u = new URL(e.url); host = u.hostname.replace(/^www\./, ''); rest = host + u.pathname + u.search; } catch {}
+    let u; try { u = new URL(e.url); } catch { return; }
+    if (!/^https?:$/.test(u.protocol)) return;
+    const host = u.hostname.replace(/^www\./, ''), path = u.pathname, rest = host + path + u.search;
     const title = (e.title || '').toLowerCase();
     let score = 0;
-    if (host.startsWith(ql)) score += 6;
+    if (host.startsWith(ql) || host.split('.').some(p => p.startsWith(ql))) score += 6;
     else if (rest.toLowerCase().includes(ql)) score += 3;
     if (title.startsWith(ql)) score += 3; else if (title.includes(ql)) score += 2;
     if (!score) return;
+    if (host.startsWith(ql) && !roots.has(host)) roots.set(host, { proto: u.protocol, title: '' });
+    if (path === '/' && !u.search && roots.has(host)) roots.get(host).title = roots.get(host).title || e.title || '';
+    const noisy = !isBm && (NOISY_PATH.test(path) || u.search.length > 60) && !ql.includes('/');
+    if (noisy) return;
     if (isBm) score += 2;
+    if (path === '/' && !u.search) score += 3;
     if (e.time) score += Math.max(0, 2 - (Date.now() - e.time) / (7 * 864e5));
+    score += Math.min(3, Math.log2(1 + (visits.get(host) || 0)) / 2);
+    const n = perHost.get(host) || 0; if (n >= 2 && !isBm) return;
+    perHost.set(host, n + 1);
     seen.add(e.url);
-    cands.push({ type: isBm ? 'bookmark' : 'history', title: e.title || e.url, url: e.url, display: rest.replace(/\/$/, ''), bookmark: isBm, score });
+    const disp = (host + path).replace(/\/$/, '') + (u.search ? (u.search.length > 40 ? u.search.slice(0, 40) + '…' : u.search) : '');
+    cands.push({ type: isBm ? 'bookmark' : 'history', title: e.title || host, url: e.url, display: disp, bookmark: isBm, score, host });
   };
   store.get().bookmarks.forEach(b => consider(b, true));
-  if (!state.isPrivate) store.get().history.slice(0, 2000).forEach(h => consider(h, false));
+  history.forEach(h => consider(h, false));
+  // Every site whose name starts with what was typed gets its home page as a candidate, even if only deep links were visited.
+  for (const [host, r] of roots) {
+    const url = `${r.proto}//${host}/`;
+    if (seen.has(url) || seen.has(`${r.proto}//www.${host}/`)) { const c = cands.find(c => c.url === url || c.url === `${r.proto}//www.${host}/`); if (c) c.score += 4; continue; }
+    seen.add(url);
+    cands.push({ type: 'history', title: r.title || host, url, display: host, score: 14 + Math.min(3, Math.log2(1 + (visits.get(host) || 0)) / 2), host });
+  }
   cands.sort((a, b) => b.score - a.score);
-  return items.concat(cands.slice(0, 6));
+  const top = cands.slice(0, 6);
+  // Inline completion: the best result is a site home page whose name starts with the typed text.
+  const best = top[0];
+  if (typingHost && best && best.display === best.host && best.host.startsWith(ql) && best.host.length > ql.length)
+    items[0] = { type: 'url', url: best.url, complete: best.host, title: best.title };
+  return items.concat(top.filter(c => c.url !== items[0].url)).map(({ host, ...c }) => c);
 }
 
 function ensureSuggestView(state) {

@@ -487,12 +487,20 @@ address.addEventListener('blur', () => {
   editingAddress = false; renderToolbar();
   setTimeout(hideSuggestions, 150);   // let a click on a suggestion land first
 });
-address.addEventListener('input', () => {
+address.addEventListener('input', (e) => {
   clearTimeout(sugTimer);
+  const inserting = !!e.inputType && e.inputType.startsWith('insert');   // no auto-complete while deleting
   sugTimer = setTimeout(async () => {
-    const r = $('#addressForm').getBoundingClientRect();
-    const items = await api.suggest(address.value, { x: r.left, width: r.width });
+    const typed = address.value, r = $('#addressForm').getBoundingClientRect();
+    const items = await api.suggest(typed, { x: r.left, width: r.width });
     sugCount = items.length; sugSel = -1;
+    // Inline completion: "net" → "net|flix.com" with the added part selected, so typing on replaces it.
+    const c = items[0] && items[0].complete;
+    if (inserting && c && address.value === typed && document.activeElement === address &&
+        address.selectionStart === typed.length && c.toLowerCase().startsWith(typed.toLowerCase()) && c.length > typed.length) {
+      address.value = typed + c.slice(typed.length);
+      address.setSelectionRange(typed.length, c.length);
+    }
   }, 60);
 });
 address.addEventListener('keydown', (e) => {
