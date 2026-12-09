@@ -618,3 +618,28 @@ Offer to translate pages
 Show the translate button in the address bar on pages written in another language.
 Always translated
 Pages in these languages are translated automatically.
+# --- search tabs & import
+Search tabs
+Search tabs ({key})
+Search Tabs…
+Search Tabs
+Current tab
+No open tabs match
+No open tabs
+Import
+Bring your bookmarks and history over
+Copies them from another browser on this computer. Nothing changes in that browser, and anything you already have here isn’t added twice.
+No other browsers found
+You can still import an exported bookmarks file below.
+In Safari, choose File → Export → Bookmarks, then pick that file here.
+Bookmarks file
+An exported bookmarks .html file from any browser.
+Choose file…
+Choose bookmarks, history or both
+Importing…
+Open Page isn’t allowed to read that browser’s files
+Couldn’t import from that browser
+Imported {b} bookmarks and {h} history items
+Nothing new to import
+Import Bookmarks and History…
+Import Bookmarks

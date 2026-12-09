@@ -266,6 +266,7 @@ $('#sbSpaces').addEventListener('click', (e) => {
 $('#sbSpaces').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-space]'); if (b) { e.preventDefault(); api.send('spaceMenu', b.dataset.space); } });
 $('#sbSpace').addEventListener('click', (e) => { if (e.target.closest('[data-spmenu]') && state.spaceId) api.send('spaceMenu', state.spaceId); });
 $('#sbFolder').onclick = () => { closeOverlays(); api.send('newFolder', {}); };
+$('#tabSearch').onclick = $('#sbSearch').onclick = () => { closeOverlays(); api.send('tabSearch'); };
 $('#sbSpace').addEventListener('contextmenu', (e) => { e.preventDefault(); if (state.spaceId) api.send('spaceMenu', state.spaceId); });
 // Two-finger swipe sideways on the tab list switches spaces, like Arc.
 (() => {
@@ -792,6 +793,17 @@ function renderSettings() {
       ${set('On startup', '', seg('startup', [['newtab', 'Open a new tab'], ['restore', 'Continue where I left off']], s.startup))}
     </div>
 
+    <h3 id="secImport">Import</h3>
+    <div class="card">
+      <div class="set col"><div class="lbl"><b>Bring your bookmarks and history over</b><span>Copies them from another browser on this computer. Nothing changes in that browser, and anything you already have here isn’t added twice.</span></div>
+        <div class="chk"><label><input type="checkbox" id="impBm" checked> Bookmarks</label><label><input type="checkbox" id="impHist" checked> History</label></div>
+      </div>
+      ${(settingsMeta.importSources || []).filter(x => !x.needsFile).map(x => set(`<span translate="no">${esc(x.browser)}</span>`, x.profile ? `<span translate="no">${esc(x.profile)}</span>` : '',
+        `<button class="ghost" data-import="${esc(x.id)}">Import</button>`)).join('') || set('No other browsers found', 'You can still import an exported bookmarks file below.', '')}
+      ${(settingsMeta.importSources || []).some(x => x.browser === 'Safari') ? set('<span translate="no">Safari</span>', 'In Safari, choose File → Export → Bookmarks, then pick that file here.', '<button class="ghost" data-import-file>Choose file…</button>') : ''}
+      ${set('Bookmarks file', 'An exported bookmarks .html file from any browser.', '<button class="ghost" data-import-file>Choose file…</button>')}
+    </div>
+
     <h3>Performance</h3>
     <div class="card">
       ${set('Memory Saver', 'Tabs you haven’t used for a while go to sleep to free up memory and battery. They reload when you click them.',
@@ -946,6 +958,7 @@ $('#panelBody').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.
 
 /* ---- Settings: left menu + search ---- */
 const SET_ICONS = {
+  import: '<path d="M12 4v10m0 0l-4-4m4 4l4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
   language: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16"/>',
   updates: '<path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/>',
   spaces: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
@@ -960,11 +973,12 @@ const SET_ICONS = {
   about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>'
 };
 const setIcon = (t) => {
-  const k = /^language$/i.test(t) ? 'language' : /ad blocker/i.test(t) ? 'security' : /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
+  const k = /^language$/i.test(t) ? 'language' : /^import$/i.test(t) ? 'import' : /ad blocker/i.test(t) ? 'security' : /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
     : /permission/i.test(t) ? 'permissions' : /privacy/i.test(t) ? 'privacy' : /security/i.test(t) ? 'security' : /download/i.test(t) ? 'downloads'
     : /clear|reset/i.test(t) ? 'clear' : 'about';
   return `<svg viewBox="0 0 24 24">${SET_ICONS[k]}</svg>`;
 };
+const tr$ = (s) => (window.opT ? window.opT(s) : s);
 // A language's name in the browser's own language ("French", "Französisch"…).
 function langLabel(code) {
   try { const n = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code); return n.charAt(0).toLocaleUpperCase() + n.slice(1); } catch { return code; }
@@ -1074,6 +1088,17 @@ panelBody.addEventListener('click', async (e) => {
     settingsMeta = await api.getSettings(); renderSettings();
     toast(ok ? 'Open Page is now your default browser' : (api.platform === 'win32' ? 'Choose Open Page in Windows Settings' : 'Confirm the change in the system dialog'));
     return;
+  }
+  const imp = e.target.closest('[data-import]'), impFile = e.target.closest('[data-import-file]');
+  if (imp || impFile) {
+    const kinds = imp ? [$('#impBm').checked && 'bookmarks', $('#impHist').checked && 'history'].filter(Boolean) : ['bookmarks'];
+    if (!kinds.length) return toast(tr$('Choose bookmarks, history or both'));
+    const b = imp || impFile, label = b.textContent; b.disabled = true; b.textContent = tr$('Importing…');
+    const r = imp ? await api.importFrom(imp.dataset.import, kinds) : await api.importFile();
+    b.disabled = false; b.textContent = label;
+    if (!r) return;
+    if (r.error) return toast(tr$(r.error === 'denied' ? 'Open Page isn’t allowed to read that browser’s files' : 'Couldn’t import from that browser'));
+    return toast(r.bookmarks + r.history ? tr$(`Imported ${r.bookmarks} bookmarks and ${r.history} history items`) : tr$('Nothing new to import'));
   }
   if (e.target.closest('#clearCacheBtn')) { await api.clearData({ cache: true }); settingsMeta = await api.getSettings(); renderSettings(); toast('Cache cleared'); return; }
   if (e.target.closest('#filtersBtn')) {

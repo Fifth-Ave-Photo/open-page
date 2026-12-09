@@ -596,3 +596,27 @@
 596|Affiche le bouton de traduction dans la barre d’adresse sur les pages écrites dans une autre langue.
 597|Toujours traduites
 598|Les pages dans ces langues sont traduites automatiquement.
+599|Rechercher dans les onglets
+600|Rechercher dans les onglets ({key})
+601|Rechercher dans les onglets…
+602|Rechercher dans les onglets
+603|Onglet actuel
+604|Aucun onglet ouvert ne correspond
+605|Aucun onglet ouvert
+606|Importer
+607|Récupérez vos favoris et votre historique
+608|Les copie depuis un autre navigateur de cet ordinateur. Rien ne change dans ce navigateur, et ce que vous avez déjà ici n’est pas ajouté deux fois.
+609|Aucun autre navigateur trouvé
+610|Vous pouvez quand même importer ci-dessous un fichier de favoris exporté.
+611|Dans Safari, choisissez Fichier → Exporter → Signets, puis sélectionnez ce fichier ici.
+612|Fichier de favoris
+613|Un fichier de favoris .html exporté depuis n’importe quel navigateur.
+614|Choisir un fichier…
+615|Choisissez les favoris, l’historique ou les deux
+616|Importation…
+617|Open Page n’est pas autorisé à lire les fichiers de ce navigateur
+618|Impossible d’importer depuis ce navigateur
+619|{b} favoris et {h} éléments d’historique importés
+620|Rien de nouveau à importer
+621|Importer les favoris et l’historique…
+622|Importer des favoris

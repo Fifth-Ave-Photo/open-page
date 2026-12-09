@@ -90,6 +90,7 @@ function save() {
   }, 300);
 }
 
+const HISTORY_MAX = 5000;
 module.exports = {
   get: () => load(),
   setting(key, value) {
@@ -137,8 +138,34 @@ module.exports = {
     const last = data.history[0];
     if (last && last.url === url) { last.time = Date.now(); if (title) last.title = title; }
     else data.history.unshift({ url, title: title || url, time: Date.now() });
-    if (data.history.length > 2000) data.history.length = 2000;
+    if (data.history.length > HISTORY_MAX) data.history.length = HISTORY_MAX;
     save();
+  },
+  // Imported from another browser: skip what's already here. Bookmarks-bar items go first, in their order.
+  importBookmarks(list) {
+    load();
+    const have = new Set(data.bookmarks.map(b => b.url));
+    let n = 0;
+    for (const b of [...list.filter(x => x.bar), ...list.filter(x => !x.bar)]) {
+      if (!b.url || have.has(b.url)) continue;
+      have.add(b.url); data.bookmarks.push({ url: b.url, title: b.title || b.url }); n++;
+    }
+    if (n) save();
+    return n;
+  },
+  importHistory(list) {
+    load();
+    const have = new Set(data.history.map(h => h.url + '|' + h.time));
+    const seen = new Set(data.history.map(h => h.url));
+    let n = 0;
+    for (const h of list) {
+      if (!h.url || !h.time || have.has(h.url + '|' + h.time) || seen.has(h.url)) continue;
+      data.history.push({ url: h.url, title: h.title || h.url, time: h.time }); seen.add(h.url); n++;
+    }
+    data.history.sort((a, b) => b.time - a.time);
+    if (data.history.length > HISTORY_MAX) data.history.length = HISTORY_MAX;
+    if (n) save();
+    return n;
   },
   updateHistoryTitle(url, title) {
     load();

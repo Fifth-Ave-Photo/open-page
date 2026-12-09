@@ -596,3 +596,27 @@
 596	Show the translate button in the address bar on pages written in another language.
 597	Always translated
 598	Pages in these languages are translated automatically.
+599	Search tabs
+600	Search tabs ({key})
+601	Search Tabs…
+602	Search Tabs
+603	Current tab
+604	No open tabs match
+605	No open tabs
+606	Import
+607	Bring your bookmarks and history over
+608	Copies them from another browser on this computer. Nothing changes in that browser, and anything you already have here isn’t added twice.
+609	No other browsers found
+610	You can still import an exported bookmarks file below.
+611	In Safari, choose File → Export → Bookmarks, then pick that file here.
+612	Bookmarks file
+613	An exported bookmarks .html file from any browser.
+614	Choose file…
+615	Choose bookmarks, history or both
+616	Importing…
+617	Open Page isn’t allowed to read that browser’s files
+618	Couldn’t import from that browser
+619	Imported {b} bookmarks and {h} history items
+620	Nothing new to import
+621	Import Bookmarks and History…
+622	Import Bookmarks

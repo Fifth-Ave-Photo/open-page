@@ -596,3 +596,27 @@
 596|Zeigt die Übersetzen-Schaltfläche in der Adressleiste auf Seiten in einer anderen Sprache.
 597|Immer übersetzt
 598|Seiten in diesen Sprachen werden automatisch übersetzt.
+599|Tabs durchsuchen
+600|Tabs durchsuchen ({key})
+601|Tabs durchsuchen…
+602|Tabs durchsuchen
+603|Aktueller Tab
+604|Keine offenen Tabs passen
+605|Keine offenen Tabs
+606|Importieren
+607|Lesezeichen und Verlauf übernehmen
+608|Kopiert sie aus einem anderen Browser auf diesem Computer. In diesem Browser ändert sich nichts, und was du hier schon hast, wird nicht doppelt hinzugefügt.
+609|Keine anderen Browser gefunden
+610|Du kannst unten trotzdem eine exportierte Lesezeichendatei importieren.
+611|Wähle in Safari Ablage → Exportieren → Lesezeichen und dann diese Datei hier.
+612|Lesezeichendatei
+613|Eine aus einem beliebigen Browser exportierte .html-Lesezeichendatei.
+614|Datei auswählen…
+615|Wähle Lesezeichen, Verlauf oder beides
+616|Wird importiert…
+617|Open Page darf die Dateien dieses Browsers nicht lesen
+618|Import aus diesem Browser fehlgeschlagen
+619|{b} Lesezeichen und {h} Verlaufseinträge importiert
+620|Nichts Neues zu importieren
+621|Lesezeichen und Verlauf importieren…
+622|Lesezeichen importieren

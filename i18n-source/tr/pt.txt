@@ -596,3 +596,27 @@
 596|Mostra o botão de traduzir na barra de endereço em páginas escritas em outro idioma.
 597|Sempre traduzidos
 598|Páginas nestes idiomas são traduzidas automaticamente.
+599|Pesquisar guias
+600|Pesquisar guias ({key})
+601|Pesquisar guias…
+602|Pesquisar guias
+603|Guia atual
+604|Nenhuma guia aberta corresponde
+605|Nenhuma guia aberta
+606|Importar
+607|Traga seus favoritos e histórico
+608|Copia de outro navegador deste computador. Nada muda nesse navegador, e o que você já tem aqui não é adicionado duas vezes.
+609|Nenhum outro navegador encontrado
+610|Você ainda pode importar abaixo um arquivo de favoritos exportado.
+611|No Safari, escolha Arquivo → Exportar → Favoritos e depois escolha esse arquivo aqui.
+612|Arquivo de favoritos
+613|Um arquivo .html de favoritos exportado de qualquer navegador.
+614|Escolher arquivo…
+615|Escolha favoritos, histórico ou ambos
+616|Importando…
+617|O Open Page não tem permissão para ler os arquivos desse navegador
+618|Não foi possível importar desse navegador
+619|{b} favoritos e {h} itens do histórico importados
+620|Nada novo para importar
+621|Importar favoritos e histórico…
+622|Importar favoritos

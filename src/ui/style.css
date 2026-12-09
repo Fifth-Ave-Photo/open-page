@@ -577,3 +577,8 @@ html.i18n-rtl #panel input.txt[data-text="homepage"], html.i18n-rtl #panel code 
 #translate.on { color: var(--accent); }
 #translate.busy svg { animation: trpulse 1s ease-in-out infinite; }
 @keyframes trpulse { 50% { opacity: .35; } }
+
+/* Search tabs button: at the end of the tab strip; on Mac the tab strip button follows the platform style */
+#tabSearch { margin-left: 2px; flex: none; }
+#tabSearch svg, #sbSearch svg { width: 15px; height: 15px; }
+body.vtabs #tabSearch { display: none; }

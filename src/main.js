@@ -9,6 +9,7 @@ const contextMenu = require('./contextmenu');
 const updater = require('./updater');
 const i18n = require('./i18n/main');
 const translator = require('./translate');
+const importer = require('./importer');
 const { ElectronChromeExtensions, setSessionPartitionResolver } = require('electron-chrome-extensions');
 const webStore = require('electron-chrome-web-store');
 
@@ -23,7 +24,7 @@ const BOOKMARKS_HEIGHT = 28;             // bookmarks bar / find bar row
 const APP_SCHEME = 'openpage';
 const NEWTAB_BASE = 'openpage://pages/newtab.html';
 const ERROR_PAGE = 'openpage://pages/error.html';
-const APP_ROOTS = { ui: 'ui', pages: 'pages', suggest: 'suggest', menu: 'menu' };
+const APP_ROOTS = { ui: 'ui', pages: 'pages', suggest: 'suggest', menu: 'menu', tabsearch: 'tabsearch' };
 protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 function registerAppProtocol(ses) {
@@ -1395,6 +1396,7 @@ function run(state, action, arg) {
     case 'removeHistory': store.removeHistory(Array.isArray(arg) ? arg : []); return refreshMenuSoon();
     case 'toggleAdblock': store.setting('adblock', !S('adblock')); syncAll(); broadcast('settings', uiSettings()); return wc?.reload();
     case 'shieldMenu': return shieldMenu(state);
+    case 'tabSearch': return openTabSearch(state);
     case 'translateMenu': return translateMenu(state);
     case 'translatePage': { const t = activeTab(state); return t && translateTab(state, t, arg || translateTarget()); }
     case 'showOriginal': { const t = activeTab(state); return t && showOriginalTab(state, t); }
@@ -1525,8 +1527,9 @@ function handleShortcut(state, e, input) {
   const k = (input.key || '').toLowerCase();
   let action = null, arg;
   // ⇧ combos Open Page doesn't define itself (e.g. Bitwarden ⇧⌘L) go to extensions before the plain ⌘L / ⌘Y handlers below.
-  if (input.shift && !input.alt && !['n', 't', 'b', 'e', 'r', 'j', 'delete', 'backspace', 'tab', 'arrowleft', 'arrowright'].includes(k) && runExtShortcut(state, input)) { e.preventDefault(); return; }
-  if (mod && input.shift && k === 'n') action = 'newPrivateWindow';
+  if (input.shift && !input.alt && !['a', 'n', 't', 'b', 'e', 'r', 'j', 'delete', 'backspace', 'tab', 'arrowleft', 'arrowright'].includes(k) && runExtShortcut(state, input)) { e.preventDefault(); return; }
+  if (mod && input.shift && k === 'a') action = 'tabSearch';
+  else if (mod && input.shift && k === 'n') action = 'newPrivateWindow';
   else if (mod && input.shift && k === 't') action = 'reopenClosed';
   else if (mod && input.shift && k === 'b') action = 'toggleBookmarksBar';
   else if (mod && input.shift && k === 'e' && verticalTabs()) action = 'toggleSidebar';
@@ -1623,6 +1626,65 @@ function drawerGone(state) {
   try { state.drawer.setVisible(false); } catch {}    // kept loaded, so the next open is instant
   activeTab(state)?.view?.webContents.focus();
 }
+/* ---------------- search tabs (⌘⇧A / Ctrl+Shift+A) ---------------- */
+// Lists every tab in every normal window and block (a private window only searches itself).
+function tabSearchList(state) {
+  const sp = (id) => (store.get().spaces || []).find(x => x.id === id);
+  const wins = state.isPrivate ? [state] : [...windows.values()].filter(w => !w.isPrivate);
+  const out = [];
+  for (const w of wins) for (const t of w.tabs) {
+    if (t.page && !t.url) continue;
+    const s = !w.isPrivate && blocksOn() ? sp(t.spaceId) : null;
+    out.push({ winId: w.win.id, tabId: t.id, title: PAGE_KINDS[pageKindOf(t.url)] ? i18n.t(PAGE_KINDS[pageKindOf(t.url)]) : (t.title || t.url),
+      url: pageKindOf(t.url) ? 'openpage://' + pageKindOf(t.url) : displayUrl(t.url || ''), favicon: t.favicon || '',
+      group: wins.length > 1 && !s ? '' : (s ? s.name : ''), color: s ? colorHex(s.color) : '',
+      current: w === state && t.id === state.activeId, lastActive: t.id === w.activeId ? Date.now() + (w === state ? 1 : 0) : (t.lastActive || 0) });
+  }
+  return out;
+}
+function openTabSearch(state) {
+  closeDrawer(state, true); hideSuggest(state);
+  let v = state.tabSearch;
+  if (!v || v.webContents.isDestroyed()) {
+    v = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'tabsearch', 'preload.js'), partition: UI_PARTITION, contextIsolation: true, sandbox: true } });
+    v.setBackgroundColor('#00000000');
+    v.webContents.loadURL('openpage://tabsearch/tabsearch.html').catch(() => {});
+    v.webContents.on('will-navigate', (e) => e.preventDefault());
+    state.tabSearch = v;
+  }
+  const tabs = tabSearchList(state);
+  const [w, h] = state.win.getContentSize();
+  const want = 76 + tabs.length * 40 + new Set(tabs.map(t => t.group)).size * 30;   // grows with the list, up to a limit
+  const width = Math.min(640, w - 24), height = Math.max(150, Math.min(520, want, h - 60));
+  v.setBounds({ x: Math.round((w - width) / 2), y: 46, width, height });
+  state.win.contentView.addChildView(v);
+  v.setVisible(true);
+  state.tabSearchOpen = true;
+  const data = { theme: themeClass(), accent: colorHex(S('accent')), tabs };
+  const send = () => { if (state.tabSearchOpen) { v.webContents.focus(); v.webContents.send('ts-open', data); } };
+  if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
+}
+function closeTabSearch(state) {
+  if (!state.tabSearchOpen || !state.tabSearch || state.tabSearch.webContents.isDestroyed()) return;
+  state.tabSearchOpen = false;
+  state.tabSearch.setVisible(false);
+  try { state.win.contentView.removeChildView(state.tabSearch); } catch {}
+}
+const tabSearchState = (sender) => { for (const s of windows.values()) if (s.tabSearch && !s.tabSearch.webContents.isDestroyed() && s.tabSearch.webContents.id === sender.id) return s; };
+ipcMain.on('ts-dismiss', (e) => { const s = tabSearchState(e.sender); if (s) closeTabSearch(s); });
+ipcMain.on('ts-pick', (e, winId, tabId) => {
+  const s = tabSearchState(e.sender); if (s) closeTabSearch(s);
+  const w = [...windows.values()].find(x => x.win.id === winId); if (!w) return;
+  const t = w.tabs.find(x => x.id === tabId); if (!t) return;
+  if (!w.isPrivate && blocksOn() && t.spaceId && t.spaceId !== w.spaceId) switchSpace(w, t.spaceId);
+  activateTab(w, tabId);
+  if (w !== s) { if (w.win.isMinimized()) w.win.restore(); w.win.focus(); }
+});
+ipcMain.on('ts-close-tab', (e, winId, tabId) => {
+  const w = [...windows.values()].find(x => x.win.id === winId);
+  if (w && w.tabs.some(x => x.id === tabId)) closeTab(w, tabId);
+});
+
 const drawerState = (sender) => { for (const s of windows.values()) if (s.drawer && !s.drawer.webContents.isDestroyed() && s.drawer.webContents.id === sender.id) return s; };
 ipcMain.on('showMenu', (e) => { const s = stateFor(e.sender); if (s) openDrawer(s); });
 ipcMain.on('drawer-dismiss', (e) => { const s = drawerState(e.sender); if (s) closeDrawer(s); });
@@ -1720,6 +1782,7 @@ ipcMain.handle('getSettings', async () => ({
   cacheBytes: await session.defaultSession.getCacheSize().catch(() => 0),
   settings: uiSettings(),
   engines: Object.fromEntries(Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, v.name])),
+  importSources: (() => { try { return importer.sources(); } catch { return []; } })(),
   languages: Object.fromEntries(Object.entries(i18n.LANGS).map(([k, v]) => [k, v.name])),
   systemLanguage: i18n.systemLang(),
   permissions: permissionList(),
@@ -1781,6 +1844,27 @@ ipcMain.handle('setSetting', (e, key, value) => {
     if (t.view && /google\./.test(t.url)) t.view.webContents.reload();
   syncAll();
   return true;
+});
+
+// Import bookmarks and history from another browser on this computer, or from an exported bookmarks file.
+function importResult(r, kinds) {
+  const out = { bookmarks: 0, history: 0 };
+  if (kinds.includes('bookmarks')) out.bookmarks = store.importBookmarks(r.bookmarks || []);
+  if (kinds.includes('history')) out.history = store.importHistory(r.history || []);
+  syncAll(); buildMenu();
+  return out;
+}
+ipcMain.handle('importFrom', async (e, id, kinds) => {
+  kinds = (Array.isArray(kinds) ? kinds : []).filter(k => k === 'bookmarks' || k === 'history');
+  try { return importResult(importer.read(String(id || ''), kinds), kinds); }
+  catch (err) { return { error: /EPERM|EACCES/.test(String(err && err.code || err)) ? 'denied' : String(err && err.message || err) }; }
+});
+ipcMain.handle('importFile', async (e) => {
+  const s = stateFor(e.sender);
+  const r = await dialog.showOpenDialog(s ? s.win : undefined, { title: 'Import Bookmarks', properties: ['openFile'], filters: [{ name: 'Bookmarks file', extensions: ['html', 'htm'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try { return importResult(importer.readHtmlFile(r.filePaths[0]), ['bookmarks']); }
+  catch (err) { return { error: String(err && err.message || err) }; }
 });
 
 ipcMain.handle('removePermission', (e, origin, key) => { store.removePermission(origin, key); return permissionList(); });
@@ -2035,6 +2119,8 @@ function buildMenu() {
       { label: 'New Window', click: act('newWindow') },
       { label: 'New Private Window', click: act('newPrivateWindow') },
       { label: 'Reopen Closed Tab', click: act('reopenClosed') },
+      { label: 'Search Tabs…', accelerator: 'CmdOrCtrl+Shift+A', registerAccelerator: false, click: act('tabSearch') },
+      { label: 'Import Bookmarks and History…', click: () => { runFocused('settings'); setTimeout(() => runFocused('focusScroll', 'secImport'), 400); } },
       { type: 'separator' },
       { label: 'Save Page As…', click: act('savePage') },
       { label: 'Print…', click: act('print') },

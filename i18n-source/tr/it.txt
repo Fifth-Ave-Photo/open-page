@@ -596,3 +596,27 @@
 596|Mostra il pulsante di traduzione nella barra degli indirizzi sulle pagine scritte in un’altra lingua.
 597|Tradotte sempre
 598|Le pagine in queste lingue vengono tradotte automaticamente.
+599|Cerca nelle schede
+600|Cerca nelle schede ({key})
+601|Cerca nelle schede…
+602|Cerca nelle schede
+603|Scheda corrente
+604|Nessuna scheda aperta corrisponde
+605|Nessuna scheda aperta
+606|Importa
+607|Porta qui i tuoi preferiti e la cronologia
+608|Li copia da un altro browser su questo computer. In quel browser non cambia nulla, e ciò che hai già qui non viene aggiunto due volte.
+609|Nessun altro browser trovato
+610|Puoi comunque importare qui sotto un file di preferiti esportato.
+611|In Safari scegli Archivio → Esporta → Preferiti, poi seleziona quel file qui.
+612|File di preferiti
+613|Un file .html di preferiti esportato da qualsiasi browser.
+614|Scegli file…
+615|Scegli preferiti, cronologia o entrambi
+616|Importazione…
+617|Open Page non ha il permesso di leggere i file di quel browser
+618|Impossibile importare da quel browser
+619|Importati {b} preferiti e {h} elementi della cronologia
+620|Niente di nuovo da importare
+621|Importa preferiti e cronologia…
+622|Importa preferiti

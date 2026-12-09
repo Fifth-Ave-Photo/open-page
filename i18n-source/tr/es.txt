@@ -596,3 +596,27 @@
 596|Muestra el botón de traducir en la barra de direcciones en páginas escritas en otro idioma.
 597|Siempre traducidos
 598|Las páginas en estos idiomas se traducen automáticamente.
+599|Buscar pestañas
+600|Buscar pestañas ({key})
+601|Buscar pestañas…
+602|Buscar pestañas
+603|Pestaña actual
+604|Ninguna pestaña abierta coincide
+605|No hay pestañas abiertas
+606|Importar
+607|Trae tus marcadores e historial
+608|Los copia desde otro navegador de este ordenador. No cambia nada en ese navegador y lo que ya tienes aquí no se añade dos veces.
+609|No se encontraron otros navegadores
+610|Aún puedes importar abajo un archivo de marcadores exportado.
+611|En Safari, elige Archivo → Exportar → Marcadores y luego elige ese archivo aquí.
+612|Archivo de marcadores
+613|Un archivo .html de marcadores exportado desde cualquier navegador.
+614|Elegir archivo…
+615|Elige marcadores, historial o ambos
+616|Importando…
+617|Open Page no tiene permiso para leer los archivos de ese navegador
+618|No se pudo importar desde ese navegador
+619|Se importaron {b} marcadores y {h} elementos del historial
+620|No hay nada nuevo que importar
+621|Importar marcadores e historial…
+622|Importar marcadores
