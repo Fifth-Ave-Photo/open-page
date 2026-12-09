@@ -8,6 +8,8 @@ async function hardenWithFuses(ctx) {
   // macOS fuses are only flipped when building on a Mac, where the app is re-signed afterwards
   // (changing the binary on Linux would break the signature Apple Silicon requires).
   const plat = ctx.electronPlatformName;
+  // castLabs only VMP-signs (Netflix etc.) a Windows exe that is byte-for-byte their original release.
+  if (plat === 'win32') return console.log('  • fuses: skipped for Windows (castLabs signing needs the original exe)');
   if (plat === 'darwin' && process.platform !== 'darwin') return console.log('  • fuses: skipped for macOS (build on a Mac to apply)');
   const { flipFuses, FuseVersion, FuseV1Options } = require('@electron/fuses');
   const name = ctx.packager.appInfo.productFilename;
@@ -27,6 +29,23 @@ async function hardenWithFuses(ctx) {
   console.log('  • fuses: hardened', path.basename(target));
 }
 
+// electron-builder writes an "asar integrity" resource into the Windows exe; put castLabs' untouched exe back
+// (Electron only checks that resource when its integrity fuse is on, which it is not here).
+async function restoreOriginalWinExe(ctx) {
+  const os = require('os'), { execFileSync } = require('child_process');
+  const ver = require(path.join(ctx.packager.info.projectDir, 'node_modules', 'electron', 'package.json')).version;
+  const zip = path.join(process.env.ELECTRON_CACHE || path.join(os.homedir(), process.platform === 'win32' ? 'AppData/Local/electron/Cache' : process.platform === 'darwin' ? 'Library/Caches/electron' : '.cache/electron'), `electron-v${ver}-win32-${ctx.arch === 1 ? 'x64' : ctx.arch === 3 ? 'arm64' : 'ia32'}.zip`);
+  if (!fs.existsSync(zip)) throw new Error('castLabs Electron zip not found: ' + zip);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'opexe-'));
+  execFileSync(require('7zip-bin').path7za, ['e', '-y', `-o${tmp}`, zip, 'electron.exe'], { stdio: 'ignore' });
+  fs.copyFileSync(path.join(tmp, 'electron.exe'), path.join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.exe`));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log('  • Windows exe: castLabs original restored (ready for VMP signing)');
+  // castLabs VMP signature for that exact exe (made once with EVS; valid ~3.5 years). Re-sign when Electron changes.
+  const sig = path.join(ctx.packager.info.projectDir, 'build', 'winsig', 'Open Page.exe.sig');
+  if (fs.existsSync(sig)) { fs.copyFileSync(sig, path.join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.exe.sig`)); console.log('  • Windows exe: castLabs VMP signature added'); }
+}
+
 exports.default = async function (ctx) {
   try { await hardenWithFuses(ctx); } catch (e) { console.error('  • fuses failed:', e.message); throw e; }
   // macOS: castLabs VMP signature must be applied BEFORE Apple code signing.
@@ -34,6 +53,8 @@ exports.default = async function (ctx) {
     console.log('  • castLabs VMP signing (macOS)');
     require('child_process').execSync(`python3 -m castlabs_evs.vmp sign-pkg "${ctx.appOutDir}"`, { stdio: 'inherit' });
   }
+  // Windows icon/version info is NOT written into the exe: castLabs refuses to sign a modified exe.
+  if (ctx.electronPlatformName === 'win32') return restoreOriginalWinExe(ctx);
   if (ctx.electronPlatformName !== 'win32' || process.platform === 'win32') return;
   const ResEdit = await import('resedit');
   const PELibrary = await import('pe-library');

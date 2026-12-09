@@ -356,11 +356,17 @@ const SPACE_COLORS = Object.keys(PALETTE);
 const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 /* ---------------- ad blocker: level + per-site allow list ---------------- */
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+// Streaming sites whose sign-in or player the filter lists break: never filtered.
+const BUILTIN_ALLOW = ['netflix.com'];
 const adsAllowedOn = (url) => {
   const h = hostOf(url); if (!h) return false;
-  return (S('adblockAllow') || []).some(a => h === a || h.endsWith('.' + a));
+  return [...BUILTIN_ALLOW, ...(S('adblockAllow') || [])].some(a => h === a || h.endsWith('.' + a));
 };
 const adblockOn = (pageUrl) => !!S('adblock') && !adsAllowedOn(pageUrl);
+// Sites whose sign-in or player breaks when the filter lists' ad-stripping scripts run on them.
+// Requests are still filtered there; only those injected scripts are skipped.
+const NO_AD_SCRIPTS = ['netflix.com'];
+const adScriptsOff = (url) => { const h = hostOf(url); return !!h && NO_AD_SCRIPTS.some(a => h === a || h.endsWith('.' + a)); };
 const adLevel = () => (S('adblockLevel') === 'strict' ? 'strict' : 'standard');
 function setSiteAds(host, allowed) {
   host = String(host || '').replace(/^www\./, '').toLowerCase();
@@ -368,6 +374,16 @@ function setSiteAds(host, allowed) {
   const list = (S('adblockAllow') || []).filter(a => a !== host);
   if (allowed) list.push(host);
   store.setting('adblockAllow', list.sort());
+}
+// Forget one site: its cookies (any subdomain) plus storage, cache entries and media licenses for its origins.
+async function clearSiteData(ses, host) {
+  host = String(host || '').replace(/^www\./, '').toLowerCase();
+  if (!ses || !host) return;
+  const cookies = await ses.cookies.get({}).catch(() => []);
+  await Promise.all(cookies.filter(c => { const d = String(c.domain || '').replace(/^\./, '').toLowerCase(); return d === host || d.endsWith('.' + host); })
+    .map(c => ses.cookies.remove(`http${c.secure ? 's' : ''}://${String(c.domain).replace(/^\./, '')}${c.path || '/'}`, c.name).catch(() => {})));
+  for (const o of [`https://${host}`, `https://www.${host}`, `http://${host}`, `http://www.${host}`])
+    await ses.clearStorageData({ origin: o }).catch(() => {});
 }
 function shieldMenu(state) {
   const t = activeTab(state), url = t && t.url, host = hostOf(url), web = /^https?:/.test(url || '');
@@ -383,6 +399,13 @@ function shieldMenu(state) {
     { label: 'Standard — ads and trackers', type: 'radio', checked: adLevel() === 'standard', enabled: !!S('adblock'), click: () => { store.setting('adblockLevel', 'standard'); after(); } },
     { label: 'Strict — also cookie banners and pop-ups', type: 'radio', checked: adLevel() === 'strict', enabled: !!S('adblock'), click: () => { store.setting('adblockLevel', 'strict'); after(); } },
     { type: 'separator' },
+    ...(web ? [{ label: `Clear Data for ${host}…`, click: async () => {
+      const r = await dialog.showMessageBox(state.win, { type: 'question', buttons: ['Clear Data', 'Cancel'], defaultId: 0, cancelId: 1,
+        message: `Clear cookies and saved data for ${host}?`, detail: 'You will be signed out of this site. Other sites are not affected.' });
+      if (r.response !== 0) return;
+      const wc = t && t.view && t.view.webContents;
+      await clearSiteData(wc && !wc.isDestroyed() ? wc.session : null, host); reload();
+    } }, { type: 'separator' }] : []),
     { label: 'Ad Blocker Settings…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secAdblock'), 350); } }
   ]).popup({ window: state.win });
 }
@@ -390,7 +413,9 @@ function shieldMenu(state) {
 ipcMain.on('op-cosmetics', (e, frameUrl) => {
   try {
     const top = e.sender.getURL() || frameUrl;
-    e.returnValue = adblockOn(top) && /^https?:/.test(frameUrl || '') ? shield.cosmetics(frameUrl, adLevel()) : null;
+    const c = adblockOn(top) && /^https?:/.test(frameUrl || '') ? shield.cosmetics(frameUrl, adLevel()) : null;
+    if (c && (adScriptsOff(top) || adScriptsOff(frameUrl))) c.scripts = [];
+    e.returnValue = c;
   } catch { e.returnValue = null; }
 });
 
@@ -1903,7 +1928,7 @@ function buildMenu() {
 }
 
 // Automated tests only (never set in normal use).
-if (process.env.OPENPAGE_TEST === '1') global.__openPage = { run, windows, setPinned, closedTabs, computeSuggestions, httpAllowed, sleepTab, shield, downloads };
+if (process.env.OPENPAGE_TEST === '1') global.__openPage = { run, windows, setPinned, closedTabs, computeSuggestions, httpAllowed, sleepTab, shield, downloads, clearSiteData };
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
