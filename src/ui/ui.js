@@ -12,8 +12,13 @@ function applySettings(s) {
   settings = s;
   const b = document.body;
   b.classList.remove('theme-dark', 'theme-light', 'theme-glass', 'glass-clear', 'glass-frosted', 'glass-tinted',
-    'accent-amber', 'accent-blue', 'accent-purple', 'accent-green', 'accent-pink', 'no-vibrancy', 'no-bm');
-  b.classList.add('theme-' + s.effectiveTheme, 'accent-' + s.accent);
+    'accent-amber', 'accent-blue', 'accent-purple', 'accent-green', 'accent-pink', 'no-vibrancy', 'no-bm',
+    'tint-off', 'tint-soft', 'tint-normal', 'tint-strong');
+  b.classList.add('theme-' + s.effectiveTheme, 'tint-' + (s.sidebarTint || 'normal'));
+  if (s.palette) PALETTE = s.palette;
+  const ac = s.accentHex || colorHex(s.accent);
+  b.style.setProperty('--accent', ac);
+  b.style.setProperty('--on-accent', isLight(ac) ? '#16181d' : '#fff');
   if (s.effectiveTheme === 'glass') b.classList.add('glass-' + s.glassStyle);
   if (s.effectiveTheme === 'glass' && !s.vibrancy) b.classList.add('no-vibrancy');
   if (!s.showBookmarks) b.classList.add('no-bm');
@@ -190,12 +195,23 @@ function renameFolderInline(id, tries = 10) {
 }
 
 /* ---------------- spaces (Arc-style) ---------------- */
-const SPACE_HEX = { amber: '#f5b942', blue: '#4c8dff', purple: '#a07bff', green: '#3ecf8e', pink: '#ff6fae', red: '#ff5d5d', teal: '#2ec4c4', gray: '#9aa1ae' };
+// Palette comes from the browser with the settings; any #rrggbb (from the color wheel) works too.
+let PALETTE = { amber: '#f5b942', orange: '#ff8a3d', red: '#ff5d5d', rose: '#ff6b8b', pink: '#ff6fae', purple: '#a07bff', violet: '#c77dff', indigo: '#6c72ff',
+  blue: '#4c8dff', sky: '#38bdf8', cyan: '#22d3ee', teal: '#2ec4c4', green: '#3ecf8e', lime: '#a3e635', yellow: '#facc15', gray: '#9aa1ae' };
+function colorHex(c) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : PALETTE[c] || PALETTE.amber; }
+function isLight(hex) { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.6; }
+// A row of palette swatches plus a color wheel. data-pick says what it sets ("accent" or "space:<id>").
+function colorPicker(pick, current, cls) {
+  const custom = /^#[0-9a-f]{6}$/i.test(current || '');
+  return Object.entries(PALETTE).map(([k, c]) =>
+      `<button class="${cls} ${current === k ? 'on' : ''}" data-pick="${esc(pick)}" data-color="${k}" style="--c:${c}" title="${k[0].toUpperCase() + k.slice(1)}" aria-label="${k}"></button>`).join('') +
+    `<label class="${cls} wheel ${custom ? 'on' : ''}" title="Pick any color" style="--c:${custom ? current : 'transparent'}"><input type="color" data-pick="${esc(pick)}" value="${custom ? current : colorHex(current)}" aria-label="Pick any color"></label>`;
+}
 const curSpace = () => (state.spaces || []).find(x => x.id === state.spaceId);
 function renderSpaces() {
   const list = state.spaces || [], sp = curSpace();
   const on = !!sp && !state.isPrivate;
-  document.documentElement.style.setProperty('--space', on ? SPACE_HEX[sp.color] || SPACE_HEX.amber : 'transparent');
+  document.documentElement.style.setProperty('--space', on ? colorHex(sp.color) : 'transparent');
   document.body.classList.toggle('has-spaces', on);
   const btn = $('#spaceBtn');
   btn.hidden = !on;
@@ -207,7 +223,7 @@ function renderSpaces() {
   if (on) $('#sbSpace').innerHTML = `<i></i><b>${esc(sp.name)}</b>${(state.profiles || []).length > 1 && sp.profileName !== sp.name ? `<span>${esc(sp.profileName)}</span>` : ''}<button class="sb-more" data-spmenu title="Block options — rename, color, profile, delete" aria-label="Block options">⋯</button>`;
   $('#sbSpaces').hidden = !on;
   if (on) $('#sbSpaces').innerHTML = list.map((x, i) => `<button class="sp-dot ${x.id === state.spaceId ? 'on' : ''}" data-space="${esc(x.id)}"
-      style="--c:${SPACE_HEX[x.color] || SPACE_HEX.amber}" title="${esc(x.name)} (${esc(x.profileName)})${i < 9 ? ' — ' + (navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+') + (i + 1) : ''}">${esc((x.name || '?').trim().charAt(0).toUpperCase())}</button>`).join('')
+      style="--c:${colorHex(x.color)}" title="${esc(x.name)} (${esc(x.profileName)})${i < 9 ? ' — ' + (navigator.platform.includes('Mac') ? '⌥⌘' : 'Ctrl+Alt+') + (i + 1) : ''}">${esc((x.name || '?').trim().charAt(0).toUpperCase())}</button>`).join('')
     + '<button class="sp-dot sp-add" data-newspace title="Create a block">+</button>';
 }
 $('#spaceBtn').onclick = () => { closeOverlays(); api.send('spacePicker'); };
@@ -659,7 +675,6 @@ let settingsMeta = null;
 const THEMES = [
   ['dark', 'Dark'], ['light', 'Light'], ['glass', 'Liquid Glass'], ['system', 'Match System']
 ];
-const ACCENTS = { amber: '#f5b942', blue: '#4c8dff', purple: '#a07bff', green: '#3ecf8e', pink: '#ff6fae' };
 const toggle = (key, on) => `<label class="switch"><input type="checkbox" data-bool="${key}" ${on ? 'checked' : ''}><i></i></label>`;
 const seg = (key, opts, val) => `<div class="seg">${opts.map(([v, l]) =>
   `<button data-set="${key}" data-val="${v}" class="${String(val) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -698,8 +713,9 @@ function renderSettings() {
         seg('verticalTabsWidth', [[200, 'Narrow'], [240, 'Medium'], [300, 'Wide']], Number(s.verticalTabsWidth) || 240)) +
         set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
       ${set('Accent color', 'Used for highlights, toggles and the active address bar.',
-        `<div class="swatches">${Object.entries(ACCENTS).map(([k, c]) =>
-          `<button class="sw ${s.accent === k ? 'on' : ''}" title="${k}" data-set="accent" data-val="${k}" style="background:${c}"></button>`).join('')}</div>`)}
+        `<div class="swatches">${colorPicker('accent', s.accent, 'sw')}</div>`)}
+      ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Side bar tint', 'How much of the block color shows in the side tab list. Change a block’s color under Blocks &amp; profiles, or from its ⋯ menu.',
+        seg('sidebarTint', [['off', 'None'], ['soft', 'Soft'], ['normal', 'Medium'], ['strong', 'Strong']], s.sidebarTint || 'normal')) : ''}
       ${set('Show bookmarks bar', '', toggle('showBookmarks', s.showBookmarks))}
     </div>
 
@@ -811,7 +827,7 @@ function spacesSettingsHTML() {
   const profs = state.profiles || [];
   const spaceRows = state.spaces.map((sp) => `
     <div class="set sp-row" data-sp="${esc(sp.id)}">
-      <div class="sp-colors">${Object.keys(SPACE_HEX).map(c => `<button class="sp-col ${sp.color === c ? 'on' : ''}" data-spcolor="${c}" style="--c:${SPACE_HEX[c]}" title="${c}"></button>`).join('')}</div>
+      <div class="sp-colors">${colorPicker('space:' + sp.id, sp.color, 'sp-col')}</div>
       <input class="sp-name" value="${esc(sp.name)}" maxlength="40" aria-label="Block name" spellcheck="false">
       <select class="sp-prof" aria-label="Profile for ${esc(sp.name)}">${profs.map(p => `<option value="${esc(p.id)}" ${p.id === sp.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <span class="sp-count">${sp.count} tab${sp.count === 1 ? '' : 's'}</span>
@@ -838,8 +854,8 @@ function spacesSettingsHTML() {
 }
 $('#panelBody').addEventListener('click', (e) => {
   const row = e.target.closest('.sp-row'), prow = e.target.closest('.pf-row');
-  const col = e.target.closest('[data-spcolor]');
-  if (col && row) return api.send('updateSpace', { id: row.dataset.sp, color: col.dataset.spcolor });
+  const col = e.target.closest('button[data-pick]');
+  if (col) return pickColor(col.dataset.pick, col.dataset.color);
   if (e.target.closest('.sp-del') && row) {
     const b = e.target.closest('.sp-del');
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click to confirm'; b.classList.add('danger'); setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'Delete'; b.classList.remove('danger'); } }, 3000); return; }
@@ -1026,8 +1042,24 @@ panelBody.addEventListener('click', async (e) => {
     return;
   }
 });
+function pickColor(pick, color) {
+  if (pick === 'accent') return api.setSetting('accent', color);
+  if (pick.startsWith('space:')) return api.send('updateSpace', { id: pick.slice(6), color });
+}
+// The color wheel: preview live while dragging, save shortly after you stop.
+let wheelTimer = null;
+panelBody.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.type !== 'color' || !el.dataset.pick) return;
+  const c = el.value;
+  el.parentElement.style.setProperty('--c', c);
+  if (el.dataset.pick === 'accent') { document.body.style.setProperty('--accent', c); document.body.style.setProperty('--on-accent', isLight(c) ? '#16181d' : '#fff'); }
+  else document.documentElement.style.setProperty('--space', c);
+  clearTimeout(wheelTimer); wheelTimer = setTimeout(() => pickColor(el.dataset.pick, c), 250);
+});
 panelBody.addEventListener('change', async (e) => {
   if (panelKind !== 'settings') return;
+  if (e.target.type === 'color') return;
   const el = e.target;
   if (el.dataset.bool) await api.setSetting(el.dataset.bool, el.checked);
   else if (el.dataset.select) await api.setSetting(el.dataset.select, ['defaultZoom', 'memorySaver'].includes(el.dataset.select) ? Number(el.value) : el.value);

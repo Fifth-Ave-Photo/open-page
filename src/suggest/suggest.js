@@ -6,8 +6,9 @@ const ICON = {
 };
 const favicon = (u) => { try { return `https://icons.duckduckgo.com/ip3/${new URL(u).hostname}.ico`; } catch { return ''; } };
 
-window.suggest.on(({ items, selected, theme }) => {
+window.suggest.on(({ items, selected, theme, accent }) => {
   document.body.className = theme;
+  if (accent) document.body.style.setProperty('--accent', accent);
   box.innerHTML = items.map((it, i) => {
     const icon = it.type === 'search' ? ICON.search : it.type === 'url' ? ICON.url : `<img src="${esc(favicon(it.url))}">`;
     const text = it.type === 'search' ? `${esc(it.text)} <span class="u">— ${esc(it.engine)} search</span>`

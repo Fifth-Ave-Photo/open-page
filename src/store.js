@@ -20,7 +20,8 @@ const DEFAULTS = {
     // appearance
     theme: 'dark',            // dark | light | glass | system
     glassStyle: 'clear',      // clear | frosted | tinted   (Liquid Glass only)
-    accent: 'amber',          // amber | blue | purple | green | pink
+    accent: 'amber',          // a palette name (amber, blue, …) or any #rrggbb
+    sidebarTint: 'normal',    // how much of the block color tints the side tab list: off | soft | normal | strong
     showBookmarks: true,
     tabLayout: 'top',              // top | left | right
     verticalTabsWidth: 240,        // 200 | 240 | 300

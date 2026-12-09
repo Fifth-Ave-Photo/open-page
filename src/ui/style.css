@@ -225,8 +225,8 @@ body.theme-glass .btn { border-radius: 16px; box-shadow: inset 0 1px 0 rgba(255,
 .pv-glass::before { background: rgba(255,255,255,.22); backdrop-filter: blur(6px); border-bottom: 1px solid rgba(255,255,255,.45); }
 .pv-glass::after { background: rgba(255,255,255,.3); box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
 
-.swatches { display: flex; gap: 10px; }
-.sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; box-shadow: inset 0 0 0 2px rgba(0,0,0,.1); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; max-width: 300px; justify-content: flex-end; }
+.sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; box-shadow: inset 0 0 0 2px rgba(0,0,0,.1); background: var(--c); }
 .sw.on { border-color: var(--text); }
 .chk { display: flex; gap: 18px; flex-wrap: wrap; color: var(--text); }
 .chk label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -458,7 +458,7 @@ body.sb-collapsed .sb-space b, body.sb-collapsed .sb-space span { display: none;
 body.sb-collapsed .sb-spaces { flex-direction: column; align-items: center; padding: 8px 0 12px; }
 /* settings rows */
 .sp-row, .pf-row { gap: 12px; flex-wrap: wrap; }
-.sp-colors { display: flex; gap: 5px; }
+.sp-colors { display: flex; flex-wrap: wrap; gap: 5px; max-width: 220px; }
 .sp-col { width: 18px; height: 18px; border-radius: 50%; background: var(--c); border: 2px solid transparent; }
 .sp-col.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg); }
 .sp-name, .pf-name { flex: 1; min-width: 120px; height: 32px; padding: 0 10px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; color: var(--text); outline: 0; user-select: text; }
@@ -523,3 +523,12 @@ body.tab-dragging.near-top #vtabs .vpinned.empty .vhint { flex: 1; background: c
 body.tab-dragging.drag-folder #vtabs .vpinned.empty .vhint { opacity: .8; }
 body.tab-dragging #sbSpace.drop-into { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 8px; }
 #vtabs, #vtabs * { -webkit-user-drag: none; }
+
+/* color wheel swatch: rainbow ring around the chosen custom color */
+.sw.wheel, .sp-col.wheel { position: relative; cursor: pointer; display: inline-block; box-sizing: border-box;
+  background: radial-gradient(circle, var(--c) 0 38%, transparent 40%), conic-gradient(#ff5d5d, #facc15, #3ecf8e, #22d3ee, #4c8dff, #c77dff, #ff6fae, #ff5d5d); }
+.sw.wheel input, .sp-col.wheel input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+/* side bar tint strength */
+body.has-spaces.vtabs.tint-off #sidebar { background: var(--bar); }
+body.has-spaces.vtabs.tint-soft #sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--space) 6%, var(--bar)), color-mix(in srgb, var(--space) 2%, var(--bar))); }
+body.has-spaces.vtabs.tint-strong #sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--space) 26%, var(--bar)), color-mix(in srgb, var(--space) 12%, var(--bar))); }

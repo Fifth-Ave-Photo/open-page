@@ -127,7 +127,7 @@ function effectiveTheme() {
   return t;
 }
 function newtabUrl() {
-  const q = new URLSearchParams({ engine: S('search'), theme: effectiveTheme(), glass: S('glassStyle'), accent: S('accent') });
+  const q = new URLSearchParams({ engine: S('search'), theme: effectiveTheme(), glass: S('glassStyle'), accent: colorHex(S('accent')) });
   return `${NEWTAB_BASE}?${q}`;
 }
 const BLANK_BASE = 'openpage://pages/blank.html';
@@ -160,7 +160,7 @@ function newTabPageUrl() {
 }
 const themeClass = () => {
   const t = effectiveTheme();
-  return [t === 'glass' ? 'glass' : t, t === 'glass' ? S('glassStyle') : '', 'accent-' + S('accent')].filter(Boolean).join(' ');
+  return [t === 'glass' ? 'glass' : t, t === 'glass' ? S('glassStyle') : '', isHexColor(S('accent')) ? 'accent-custom' : 'accent-' + S('accent')].filter(Boolean).join(' ');
 };
 function isDefaultBrowser() {
   try { return app.isDefaultProtocolClient('https') && app.isDefaultProtocolClient('http'); } catch { return false; }
@@ -169,6 +169,8 @@ function uiSettings() {
   return {
     ...store.get().settings,
     effectiveTheme: effectiveTheme(),
+    accentHex: colorHex(S('accent')),
+    palette: PALETTE,
     vibrancy: effectiveTheme() === 'glass' && (IS_MAC || IS_WIN),
     platform: process.platform
   };
@@ -346,7 +348,12 @@ nativeTheme.on('updated', () => { if (S('theme') === 'system') applyThemeAll(); 
 /* ---------------- windows ---------------- */
 /* ---------------- spaces & profiles (Arc-style) ---------------- */
 // A profile is a separate set of cookies, logins and site data. Each space (a named, coloured set of tabs) uses one profile.
-const SPACE_COLORS = ['amber', 'blue', 'purple', 'green', 'pink', 'red', 'teal', 'gray'];
+// One palette for block colors and the accent color. Any #rrggbb from the color wheel works too.
+const PALETTE = { amber: '#f5b942', orange: '#ff8a3d', red: '#ff5d5d', rose: '#ff6b8b', pink: '#ff6fae', purple: '#a07bff', violet: '#c77dff', indigo: '#6c72ff',
+  blue: '#4c8dff', sky: '#38bdf8', cyan: '#22d3ee', teal: '#2ec4c4', green: '#3ecf8e', lime: '#a3e635', yellow: '#facc15', gray: '#9aa1ae' };
+const SPACE_COLORS = Object.keys(PALETTE);
+const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const colorHex = (c) => (isHexColor(c) ? c.toLowerCase() : PALETTE[c] || PALETTE.amber);
 const spacesList = () => store.get().spaces;
 const profilesList = () => store.get().profiles;
 const spaceById = (id) => spacesList().find(x => x.id === id);
@@ -412,7 +419,7 @@ function updateSpace(id, patch = {}) {
   const sp = list.find(x => x.id === id); if (!sp) return;
   const oldProfile = sp.profile;
   if (typeof patch.name === 'string' && patch.name.trim()) sp.name = patch.name.trim().slice(0, 40);
-  if (patch.color && SPACE_COLORS.includes(patch.color)) sp.color = patch.color;
+  if (patch.color && (SPACE_COLORS.includes(patch.color) || isHexColor(patch.color))) sp.color = isHexColor(patch.color) ? patch.color.toLowerCase() : patch.color;
   if (patch.profile && profilesList().some(p => p.id === patch.profile)) sp.profile = patch.profile;
   store.setSpaces(list);
   if (sp.profile !== oldProfile) {
@@ -560,7 +567,12 @@ function spaceMenu(state, id) {
   Menu.buildFromTemplate([
     { label: 'Switch to This Block', enabled: state.spaceId !== id, click: () => switchSpace(state, id) },
     { label: 'Rename / Edit…', click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secSpaces'), 350); } },
-    { label: 'Color', submenu: SPACE_COLORS.map(c => ({ label: c[0].toUpperCase() + c.slice(1), type: 'radio', checked: sp.color === c, click: () => updateSpace(id, { color: c }) })) },
+    { label: 'Color', submenu: [
+      ...SPACE_COLORS.map(c => ({ label: c[0].toUpperCase() + c.slice(1), type: 'radio', checked: sp.color === c, click: () => updateSpace(id, { color: c }) })),
+      { type: 'separator' },
+      { label: isHexColor(sp.color) ? `Custom (${sp.color})…` : 'More Colors…', type: isHexColor(sp.color) ? 'radio' : 'normal', checked: isHexColor(sp.color),
+        click: () => { openPageTab(state, 'settings'); setTimeout(() => state.win.webContents.send('focus', 'scroll:secSpaces'), 350); } }
+    ] },
     { label: 'Profile', submenu: [
       ...profilesList().map(p => ({ label: p.name, type: 'radio', checked: sp.profile === p.id, click: () => updateSpace(id, { profile: p.id }) })),
       { type: 'separator' },
@@ -1066,7 +1078,7 @@ function showSuggest(state, q, rect) {
   state.suggestSel = -1;
   if (!items.length || state.panelOpen || state.htmlFullscreen) return hideSuggest(state);
   const v = ensureSuggestView(state);
-  const send = () => v.webContents.send('suggest-items', { items, selected: state.suggestSel, theme: themeClass() });
+  const send = () => v.webContents.send('suggest-items', { items, selected: state.suggestSel, theme: themeClass(), accent: colorHex(S('accent')) });
   if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
   state.win.contentView.addChildView(v);           // (re-)adding puts it on top of the page
   const top = toolbarHeight() - 4;
@@ -1083,7 +1095,7 @@ function hideSuggest(state) {
 }
 function selectSuggest(state, i) {
   state.suggestSel = i;
-  if (state.suggest) state.suggest.webContents.send('suggest-items', { items: state.suggestItems, selected: i, theme: themeClass() });
+  if (state.suggest) state.suggest.webContents.send('suggest-items', { items: state.suggestItems, selected: i, theme: themeClass(), accent: colorHex(S('accent')) });
 }
 function pickSuggest(state, i) {
   const it = state.suggestItems[i];
@@ -1392,7 +1404,7 @@ function openDrawer(state) {
   state.win.contentView.addChildView(v);           // on top
   v.setVisible(true);
   state.drawerOpen = true;
-  const data = { theme: themeClass(), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate };
+  const data = { theme: themeClass(), accent: colorHex(S('accent')), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate };
   // give the compositor a frame to show the (still transparent) layer before the slide starts
   const send = () => setTimeout(() => { if (state.drawerOpen) { v.webContents.send('drawer-open', data); v.webContents.focus(); } }, 16);
   if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
@@ -1440,7 +1452,8 @@ ipcMain.handle('getData', () => ({
 const ALLOWED = {
   theme: ['dark', 'light', 'glass', 'system'],
   glassStyle: ['clear', 'frosted', 'tinted'],
-  accent: ['amber', 'blue', 'purple', 'green', 'pink'],
+  accent: Object.keys(PALETTE),
+  sidebarTint: ['off', 'soft', 'normal', 'strong'],
   search: Object.keys(SEARCH_ENGINES),
   startup: ['newtab', 'restore'],
   defaultZoom: [75, 90, 100, 110, 125, 150, 175, 200],
@@ -1480,7 +1493,8 @@ ipcMain.handle('getSettings', async () => ({
 }));
 
 ipcMain.handle('setSetting', (e, key, value) => {
-  if (ALLOWED[key] && !ALLOWED[key].includes(value)) return false;
+  if (key === 'accent' && isHexColor(value)) value = value.toLowerCase();
+  else if (ALLOWED[key] && !ALLOWED[key].includes(value)) return false;
   if (BOOLEANS.includes(key)) value = !!value;
   else if (key === 'homepage') {
     value = String(value || '').trim();

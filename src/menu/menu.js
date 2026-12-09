@@ -45,6 +45,7 @@ function render(d) {
 window.drawer.onOpen((d) => {
   closing = false;
   document.body.className = d.theme || '';
+  if (d.accent) document.body.style.setProperty('--accent', d.accent);
   document.getElementById('ver').textContent = 'Version ' + d.version;
   render(d);
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('open')));

@@ -21,5 +21,6 @@
     b.classList.add('glass', p.get('glass') || 'clear');
     if (!/Mac|Win/.test(navigator.platform)) b.classList.add('no-vibrancy');
   }
-  b.classList.add('accent-' + (p.get('accent') || 'amber'));
+  const ac = p.get('accent') || 'amber';
+  if (/^#[0-9a-f]{6}$/i.test(ac)) b.style.setProperty('--accent', ac); else b.classList.add('accent-' + ac);
 })();
