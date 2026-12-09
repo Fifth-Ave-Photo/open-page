@@ -258,8 +258,7 @@ browser-action-list::part(badge) { font-size: 9px; border-radius: 6px; }
 .ext-ico { width: 32px; height: 32px; border-radius: 8px; background: var(--field); display: grid; place-items: center; font-weight: 700; color: var(--muted); flex: none; }
 
 /* ---- 1.5: sleeping tabs ---- */
-.tab.sleeping img, .tab.sleeping .ph { opacity: .45; filter: grayscale(.7); }
-.tab.sleeping .title { opacity: .6; }
+/* Sleeping tabs look like any other tab (hover shows "sleeping"); they load when opened. */
 
 /* ======================= Vertical tabs (1.6) ======================= */
 :root { --side-w: 240px; }
