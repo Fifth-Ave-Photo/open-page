@@ -136,10 +136,10 @@ function renderBookmarks() {
 }
 
 api.on('tabs', (s) => {
-  const spacesBefore = JSON.stringify([state.spaces, state.profiles, state.spaceId]);
+  const spacesBefore = JSON.stringify([state.spaces, state.profiles, state.spaceId, state.blocks]);
   state = s;
   renderTabs(); renderToolbar(); renderBookmarks(); renderSpaces();
-  if (panelKind === 'settings' && spacesBefore !== JSON.stringify([s.spaces, s.profiles, s.spaceId])) renderSettings();
+  if (panelKind === 'settings' && spacesBefore !== JSON.stringify([s.spaces, s.profiles, s.spaceId, s.blocks])) renderSettings();
   if (panelKind === 'bookmarks' && !document.querySelector('#panelBody .bm-form')) renderPanel();
 });
 api.on('downloads', (d) => {
@@ -236,7 +236,7 @@ function colorPicker(pick, current, cls) {
 const curSpace = () => (state.spaces || []).find(x => x.id === state.spaceId);
 function renderSpaces() {
   const list = state.spaces || [], sp = curSpace();
-  const on = !!sp && !state.isPrivate;
+  const on = !!sp && !state.isPrivate && state.blocks !== false;
   document.documentElement.style.setProperty('--space', on ? colorHex(sp.color) : 'transparent');
   document.body.classList.toggle('has-spaces', on);
   const btn = $('#spaceBtn');
@@ -266,7 +266,7 @@ $('#sbSpace').addEventListener('contextmenu', (e) => { e.preventDefault(); if (s
 (() => {
   let acc = 0, lock = 0;
   $('#vtabs').addEventListener('wheel', (e) => {
-    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.5 || (state.spaces || []).length < 2) return;
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.5 || (state.spaces || []).length < 2 || state.blocks === false) return;
     e.preventDefault();
     if (Date.now() < lock) return;
     acc += e.deltaX;
@@ -890,10 +890,13 @@ function spacesSettingsHTML() {
   return `
     <h3 id="secSpaces">Blocks &amp; profiles</h3>
     <div class="card">
+      ${set('Use Blocks', 'Blocks group your tabs into separate sets, like Work and Personal. Turn this off to keep every tab in one list and hide the block button and menu. Your blocks are kept, so turning it back on puts every tab where it was.', toggle('blocks', state.blocks !== false))}
+    </div>
+    ${state.blocks === false ? '' : `<div class="card" style="margin-top:12px">
       <div class="set col"><div class="lbl"><b>Blocks</b><span>Each block is its own set of tabs with its own color. Switch with the block buttons, ${navigator.platform.includes('Mac') ? '⌥⌘1–9 or ⌥⌘←/→' : 'Ctrl+Alt+1–9 or Ctrl+Alt+←/→'}, or swipe sideways on the vertical tab list. Pinned tabs stay pinned in their block, even after you quit.</span></div></div>
       ${spaceRows}
       <div class="set"><div class="lbl"></div><button class="ghost" id="spAdd">+ Create block</button></div>
-    </div>
+    </div>`}
     <div class="card" style="margin-top:12px">
       <div class="set col"><div class="lbl"><b>Profiles</b><span>A profile keeps its own logins, cookies and site data, so you can be signed in to different accounts in different blocks (for example Work and Personal). History and bookmarks are shared. Extensions run in the main profile.</span></div></div>
       ${profRows}

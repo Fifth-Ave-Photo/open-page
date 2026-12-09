@@ -462,7 +462,10 @@ const allProfileSessions = () => profilesList().map(p => profileSession(p.id));
 const tabPartition = (state, tab) => (state.isPrivate ? state.partition : profilePartition(profileOf(tab.spaceId)));
 const tabUsesExtensions = (state, tab) => !!extensions && !state.isPrivate && profileOf(tab.spaceId) === 'default';
 // Tabs shown in the window right now: the ones in its current space.
-const spaceTabs = (state) => (state.isPrivate ? state.tabs : state.tabs.filter(t => t.spaceId === state.spaceId));
+// Blocks can be switched off (Settings → Blocks & profiles): then every tab shows in one list. Each tab keeps its block,
+// so turning Blocks back on puts everything where it was.
+const blocksOn = () => S('blocks') !== false;
+const spaceTabs = (state) => (state.isPrivate || !blocksOn() ? state.tabs : state.tabs.filter(t => t.spaceId === state.spaceId));
 const newId = (prefix) => prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function switchSpace(state, id) {
@@ -978,7 +981,7 @@ function tabMenu(state, id) {
       { label: 'New Folder', click: () => newFolder(state, { tabId: tab.id, pinned: tab.pinned }) }
     ] }]),
     ...(tab.folderId ? [{ label: 'Remove from Folder', click: () => moveTabTo(state, tab, { folderId: null, pinned: tab.pinned }) }] : []),
-    ...(state.isPrivate ? [] : [{ label: 'Move Tab to Block', submenu: [
+    ...(state.isPrivate || !blocksOn() ? [] : [{ label: 'Move Tab to Block', submenu: [
       ...spacesList().map(sp => ({ label: sp.name, type: 'radio', checked: tab.spaceId === sp.id, click: () => moveTabToSpace(state, tab, sp.id) })),
       { type: 'separator' },
       { label: 'Create Block', click: () => { const cur = state.spaceId; const sp = newSpace(null, { profile: profileOf(cur) }); moveTabToSpace(state, tab, sp.id); } }
@@ -1082,7 +1085,8 @@ function sync(state) {
     spaces: state.isPrivate ? [] : spacesList().map(sp => ({ ...sp, profileName: (profilesList().find(p => p.id === sp.profile) || {}).name || '',
       count: state.tabs.filter(t => t.spaceId === sp.id).length })),
     profiles: profilesList(),
-    folders: state.isPrivate ? [] : foldersList().filter(f => f.spaceId === state.spaceId),
+    blocks: blocksOn(),
+    folders: state.isPrivate ? [] : foldersList().filter(f => !blocksOn() || f.spaceId === state.spaceId),
     tabs: spaceTabs(state).map(x => ({
       id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] || x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
       favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping, page: !!pageKindOf(x.url), folderId: x.folderId || null
@@ -1242,7 +1246,7 @@ function run(state, action, arg) {
       return list[j] && activateTab(state, list[j].id);
     }
     case 'selectTab': { const list = spaceTabs(state); const x = arg === 9 ? list[list.length - 1] : list[arg - 1]; if (x) activateTab(state, x.id); return; }
-    case 'switchSpace': return switchSpace(state, arg);
+    case 'switchSpace': return blocksOn() && switchSpace(state, arg);
     case 'newFolder': return newFolder(state, arg || {});
     case 'renameFolder': return arg && updateFolder(arg.id, { name: arg.name });
     case 'toggleFolder': { const f = folderById(arg); return f && updateFolder(arg, { collapsed: !f.collapsed }); }
@@ -1254,11 +1258,11 @@ function run(state, action, arg) {
     case 'tabToSpace': { const t = arg && state.tabs.find(x => x.id === arg.id); return t && moveTabToSpace(state, t, arg.spaceId); }
     case 'focusScroll': return state.win.webContents.send('focus', 'scroll:' + arg);
     case 'selectSpace': { const sp = spacesList()[arg - 1]; if (sp) switchSpace(state, sp.id); return; }
-    case 'nextSpace': return cycleSpace(state, 1);
-    case 'prevSpace': return cycleSpace(state, -1);
+    case 'nextSpace': return blocksOn() && cycleSpace(state, 1);
+    case 'prevSpace': return blocksOn() && cycleSpace(state, -1);
     case 'newSpace': return newSpace(state);
     case 'spaceMenu': return spaceMenu(state, arg);
-    case 'spacePicker': return spacePicker(state);
+    case 'spacePicker': return blocksOn() && spacePicker(state);
     case 'updateSpace': return arg && updateSpace(arg.id, arg);
     case 'deleteSpace': return deleteSpace(arg);
     case 'deleteSpaceAsk': {
@@ -1593,7 +1597,7 @@ const ALLOWED = {
   secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9']
 };
 const BOOLEANS = ['autoUpdate', 'adblock', 'showBookmarks', 'blockThirdPartyCookies', 'gpc', 'askDownload', 'httpsOnly', 'spellcheck',
-  'safeBrowsing', 'downloadProtection', 'preload', 'verticalTabsCollapsed', 'hideGoogleSidebar'];
+  'safeBrowsing', 'downloadProtection', 'preload', 'verticalTabsCollapsed', 'hideGoogleSidebar', 'blocks'];
 
 function permissionList() {
   const out = [];
@@ -1681,6 +1685,10 @@ ipcMain.handle('setSetting', (e, key, value) => {
   if (['showBookmarks', 'tabLayout', 'verticalTabsWidth', 'verticalTabsCollapsed'].includes(key)) { layoutAll(); for (const w of windows.values()) hideSuggest(w); }
   if (key === 'spellcheck') session.defaultSession.setSpellCheckerEnabled(value);
   if (key === 'secureDns') applySecureDns();
+  if (key === 'blocks') {   // back on: show the block the current tab belongs to
+    buildMenu();
+    for (const w of windows.values()) { const t = !w.isPrivate && activeTab(w); if (t && t.spaceId) w.spaceId = t.spaceId; }
+  }
   if (key === 'hideGoogleSidebar') for (const w of windows.values()) for (const t of w.tabs)
     if (t.view && /google\./.test(t.url)) t.view.webContents.reload();
   syncAll();
@@ -1992,7 +2000,7 @@ function buildMenu() {
       ...(store.get().bookmarks.length ? store.get().bookmarks.map(b => ({ label: menuLabel(b.title, b.url), click: () => runFocused('newTab', b.url) }))
         : [{ label: 'No bookmarks yet', enabled: false }])
     ] },
-    { label: 'Blocks', submenu: [
+    ...(blocksOn() ? [    { label: 'Blocks', submenu: [
       ...spacesList().map((sp, i) => ({ label: sp.name, accelerator: i < 9 ? `CmdOrCtrl+Alt+${i + 1}` : undefined, click: () => runFocused('switchSpace', sp.id) })),
       { type: 'separator' },
       { label: 'Next Block', accelerator: 'CmdOrCtrl+Alt+Right', click: () => runFocused('nextSpace') },
@@ -2001,7 +2009,7 @@ function buildMenu() {
       { label: 'Create Block', click: () => runFocused('newSpace') },
       { label: 'Delete This Block…', enabled: spacesList().length > 1, click: () => runFocused('deleteSpaceAsk') },
       { label: 'Edit Blocks & Profiles…', click: () => { runFocused('settings'); setTimeout(() => runFocused('focusScroll', 'secSpaces'), 400); } }
-    ] },
+    ] }] : []),
     { role: 'windowMenu' },
     { role: 'help', submenu: [
       { label: 'Open Page Website', click: () => runFocused('newTab', 'https://openpagebrowser.com/') },

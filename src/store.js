@@ -38,6 +38,7 @@ const DEFAULTS = {
     startup: 'newtab',        // newtab | restore
     // privacy
     adblock: true,
+    blocks: true,
     blockThirdPartyCookies: false,
     gpc: true,
     // downloads & pages
