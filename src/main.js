@@ -134,7 +134,7 @@ function newtabUrl() {
 const BLANK_BASE = 'openpage://pages/blank.html';
 const isNewtab = (u) => !!u && (u.startsWith(NEWTAB_BASE) || u.startsWith(BLANK_BASE)) && !pageKindOf(u);
 // Full-page browser screens (Settings, History…) are tabs: an empty page underneath, drawn by the UI on top.
-const PAGE_KINDS = { settings: 'Settings', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', extensions: 'Extensions', about: 'About Open Page' };
+const PAGE_KINDS = { settings: 'Settings', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', extensions: 'Extensions', about: 'About Open Page', report: 'Report a Problem' };
 function pageKindOf(u) {
   if (!u || !u.startsWith(BLANK_BASE)) return null;
   try { const k = new URL(u).searchParams.get('page'); return PAGE_KINDS[k] ? k : null; } catch { return null; }
@@ -1270,6 +1270,7 @@ function run(state, action, arg) {
     case 'clearData': openPageTab(state, 'settings'); return setTimeout(() => state.win.webContents.send('focus', 'scroll:secClear'), 350);
     case 'history': return openPageTab(state, 'history');
     case 'openPage': return openPageTab(state, arg);
+    case 'reportProblem': return openReport(state);
     case 'downloadsPanel': return state.win.webContents.send('focus', 'panel:downloads');
     case 'setTabLayout':
       if (!['top', 'left', 'right'].includes(arg)) return;
@@ -1561,6 +1562,45 @@ function permissionList() {
     for (const [key, value] of Object.entries(perms)) out.push({ origin, key, value, label: permissions.describe(key) });
   return out.sort((a, b) => a.origin.localeCompare(b.origin));
 }
+
+/* ---------------- Report a Problem ---------------- */
+// Grabs the page the person was on (address + a downscaled screenshot) before the report page replaces it.
+// Neither is sent unless they tick the box for it on the form.
+let reportCtx = { url: '', shot: null };
+async function openReport(state) {
+  reportCtx = { url: '', shot: null };
+  const t = activeTab(state), wc = t && t.view && t.view.webContents;
+  if (t && wc && !wc.isDestroyed() && /^https?:/.test(t.url || '')) {
+    reportCtx.url = t.url;
+    try {
+      let img = await wc.capturePage();
+      const { width } = img.getSize();
+      if (width > 1400) img = img.resize({ width: 1400, quality: 'good' });
+      const jpg = img.toJPEG(70);
+      if (jpg.length < 900 * 1024) reportCtx.shot = 'data:image/jpeg;base64,' + jpg.toString('base64');
+    } catch {}
+  }
+  openPageTab(state, 'report');
+}
+const REPORT_URL = process.env.OPENPAGE_REPORT_URL || (() => { try { return new URL('/wp-json/openpage/v1/report', require('../package.json').updateFeed || 'https://openpagebrowser.com/').href; } catch { return ''; } })();
+const osName = () => process.platform === 'darwin' ? `macOS ${process.getSystemVersion()}` : process.platform === 'win32' ? `Windows ${require('os').release()}` : `Linux ${require('os').release()}`;
+ipcMain.handle('reportInfo', () => ({
+  version: app.getVersion(), os: osName(), arch: process.arch, chromium: process.versions.chrome,
+  adblock: S('adblock') ? adLevel() : 'off', url: reportCtx.url, shot: reportCtx.shot
+}));
+ipcMain.handle('sendReport', async (e, r = {}) => {
+  const message = String(r.message || '').trim().slice(0, 5000), email = String(r.email || '').trim().slice(0, 200);
+  if (message.length < 3) return { ok: false, error: 'Please describe the problem.' };
+  if (!REPORT_URL) return { ok: false, error: 'Reporting is not set up in this build.' };
+  const body = { message, email, version: app.getVersion(), os: osName(), arch: process.arch, adblock: S('adblock') ? adLevel() : 'off',
+    url: r.includeUrl ? reportCtx.url : '', screenshot: r.includeShot ? reportCtx.shot : null };
+  try {
+    const res = await net.fetch(REPORT_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j.ok) { reportCtx = { url: '', shot: null }; return { ok: true }; }
+    return { ok: false, error: j.message || j.error || `The server said ${res.status}. Please try again later.` };
+  } catch { return { ok: false, error: 'Could not reach openpagebrowser.com. Check your connection and try again.' }; }
+});
 
 ipcMain.handle('getSettings', async () => ({
   shield: shield.status(),
@@ -1929,6 +1969,7 @@ function buildMenu() {
       { label: 'Privacy Policy', click: () => runFocused('newTab', 'https://openpagebrowser.com/privacy-policy/') },
       { label: 'Terms of Use', click: () => runFocused('newTab', 'https://openpagebrowser.com/terms/') },
       { type: 'separator' },
+      { label: 'Report a Problem…', click: () => runFocused('reportProblem') },
       { label: 'About Open Page', click: () => runFocused('openPage', 'about') }
     ] }
   ];

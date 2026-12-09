@@ -563,14 +563,15 @@ async function openPanel(kind) {
   panelKind = kind;
   $('#menu').hidden = true;
   $('#panel').hidden = false;
-  $('#panelTitle').textContent = { history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', extensions: 'Extensions', about: 'About Open Page' }[kind];
+  $('#panelTitle').textContent = { history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', extensions: 'Extensions', about: 'About Open Page', report: 'Report a Problem' }[kind];
   $('#panelClear').hidden = kind !== 'history';
-  $('#panelSearch').hidden = ['downloads', 'extensions', 'about'].includes(kind);
+  $('#panelSearch').hidden = ['downloads', 'extensions', 'about', 'report'].includes(kind);
   $('#panelSearch').placeholder = kind === 'settings' ? 'Search settings' : 'Search';
   document.body.classList.toggle('pk-settings', kind === 'settings');
   api.send('panel', true);
   if (kind === 'extensions') { extList = await api.getExtensions(); return renderExtensions(); }
   if (kind === 'about') { settingsMeta = await api.getSettings(); renderAbout(); aboutAutoCheck(); return; }
+  if (kind === 'report') { reportInfo = await api.reportInfo(); reportSent = false; return renderReport(); }
   if (kind === 'settings') { settingsMeta = await api.getSettings(); applySettings(settingsMeta.settings); aboutAutoCheck(); return; }
   panelData = await api.getData();
   renderPanel();
@@ -1253,6 +1254,50 @@ panelBody.addEventListener('click', async (e) => {
     api.installUpdate();
   }
   const ext = e.target.closest('[data-ext]'); if (ext) { e.preventDefault(); api.send('newTab', ext.dataset.ext); }
+});
+
+/* ---------------- Report a Problem ---------------- */
+let reportInfo = null, reportSent = false;
+function renderReport() {
+  if (panelKind !== 'report' || !reportInfo) return;
+  const r = reportInfo;
+  if (reportSent) {
+    panelBody.innerHTML = `<div class="about rp"><div class="ab-card rp-done"><h2>Thanks — report sent</h2>
+      <p>It goes straight to the Open Page team. If you left your email, we may write back with questions or a fix.</p>
+      <button class="btn" id="rpAgain">Report something else</button></div></div>`;
+    return;
+  }
+  panelBody.innerHTML = `<div class="about rp">
+    <p class="rp-intro">Something broken, slow or odd? Tell us what happened and we'll look into it.</p>
+    <div class="ab-card">
+      <label class="rp-l" for="rpMsg">What went wrong?</label>
+      <textarea id="rpMsg" class="txt rp-msg" maxlength="5000" placeholder="e.g. Videos on example.com won't play — I see a black screen after clicking Play."></textarea>
+      <label class="rp-l" for="rpEmail">Your email <span>(optional, only if you'd like a reply)</span></label>
+      <input id="rpEmail" class="txt" type="email" maxlength="200" placeholder="you@example.com">
+      ${r.url ? `<label class="rp-c"><input type="checkbox" id="rpUrl"> Include the page I was on <span>${esc(r.url.length > 80 ? r.url.slice(0, 80) + '…' : r.url)}</span></label>` : ''}
+      ${r.shot ? `<label class="rp-c"><input type="checkbox" id="rpShot"> Include a screenshot of that page</label><img class="rp-shot" src="${r.shot}" alt="Screenshot that would be sent">` : ''}
+      <p class="rp-auto">Also sent: Open Page ${esc(r.version)} · ${esc(r.os)} (${esc(r.arch)}) · Ad blocker: ${esc(r.adblock)}</p>
+      <p class="rp-err" id="rpErr" hidden></p>
+      <button class="btn primary" id="rpSend">Send report</button>
+    </div>
+    <p class="ab-foot">Reports are handled under our <a href="#" data-ext="https://openpagebrowser.com/privacy-policy/">Privacy Policy</a>. Pages and screenshots are only sent if you tick their boxes.</p>
+  </div>`;
+  const shot = $('#rpShot'), img = panelBody.querySelector('.rp-shot');
+  if (shot && img) { img.hidden = true; shot.onchange = () => { img.hidden = !shot.checked; }; }
+  setTimeout(() => $('#rpMsg')?.focus(), 50);
+}
+panelBody.addEventListener('click', async (e) => {
+  if (panelKind !== 'report') return;
+  const ext = e.target.closest('[data-ext]'); if (ext) { e.preventDefault(); api.send('newTab', ext.dataset.ext); return; }
+  if (e.target.closest('#rpAgain')) { reportSent = false; reportInfo = await api.reportInfo(); return renderReport(); }
+  const btn = e.target.closest('#rpSend'); if (!btn || btn.disabled) return;
+  const err = $('#rpErr'), message = $('#rpMsg').value.trim(), email = $('#rpEmail').value.trim();
+  if (message.length < 3) { err.textContent = 'Please describe the problem.'; err.hidden = false; return; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'That email address doesn\'t look right (or leave it empty).'; err.hidden = false; return; }
+  btn.disabled = true; btn.textContent = 'Sending…'; err.hidden = true;
+  const res = await api.sendReport({ message, email, includeUrl: !!$('#rpUrl')?.checked, includeShot: !!$('#rpShot')?.checked });
+  if (res && res.ok) { reportSent = true; return renderReport(); }
+  btn.disabled = false; btn.textContent = 'Send report'; err.textContent = (res && res.error) || 'Sending failed. Please try again.'; err.hidden = false;
 });
 
 /* ---------------- bookmark add / edit form ---------------- */

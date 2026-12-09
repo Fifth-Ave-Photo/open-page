@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('openPage', {
   getExtensions: () => ipcRenderer.invoke('getExtensions'),
   refreshFilters: () => ipcRenderer.invoke('refreshFilters'),
   removeExtension: (id) => ipcRenderer.invoke('removeExtension', id),
+  reportInfo: () => ipcRenderer.invoke('reportInfo'),
+  sendReport: (r) => ipcRenderer.invoke('sendReport', r),
   on: (channel, cb) => {
     if (!['tabs', 'downloads', 'focus', 'settings', 'update', 'extensions', 'panelWidth', 'pageTab', 'extAction'].includes(channel)) return;
     ipcRenderer.on(channel, (_, payload) => cb(payload));

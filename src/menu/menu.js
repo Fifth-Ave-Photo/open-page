@@ -22,6 +22,7 @@ const I = {
   dev: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  bug: '<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 11v8M9 5l1.5 2M15 5l-1.5 2M4 13h4M16 13h4M5 8l3 2M19 8l-3 2M5 18l3-2M19 18l-3-2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
 };
@@ -45,7 +46,7 @@ function render(d) {
        row('find', 'find', 'Find in page', mod + 'F') + row('print', 'print', 'Print…', mod + 'P') + row('savePage', 'save', 'Save page as…', mod + 'S') +
        `<div class="zoom">${svg('zoom')}<span>Zoom</span><div class="zb"><button data-z="zoomOut" aria-label="Zoom out">−</button><span id="zl">${d.zoom}%</span><button data-z="zoomIn" aria-label="Zoom in">+</button></div></div>` +
        row('devtools', 'dev', 'Developer tools', d.mac ? '⌥⌘I' : 'F12') +
-       '<div class="sep"></div>' + row('openPage', 'gear', 'Settings', mod + ',', 'settings') + row('openPage', 'info', 'About Open Page', '', 'about');
+       '<div class="sep"></div>' + row('openPage', 'gear', 'Settings', mod + ',', 'settings') + row('reportProblem', 'bug', 'Report a problem…') + row('openPage', 'info', 'About Open Page', '', 'about');
   nav.innerHTML = h;
 }
 
