@@ -619,9 +619,14 @@ function createWindow({ isPrivate = false, url, urls, restoreTabs } = {}) {
     // Restored tabs come back asleep (they load when you open them), each in its own space.
     const saved = (restoreTabs || []).filter(x => x && x.url && (spaceById(x.spaceId) || (x.spaceId = firstSpaceId())));
     for (const x of saved) {
-      state.tabs.push({ id: ++tabSeq, view: null, wcId: null, title: x.title || x.url, url: x.url, loading: false, favicon: null,
+      state.tabs.push({ id: ++tabSeq, view: null, wcId: null, title: x.title || x.url, url: x.url, loading: false, favicon: typeof x.favicon === 'string' && x.favicon.startsWith('data:image/') ? x.favicon : null,
         blocked: 0, pinned: !!x.pinned, muted: false, audible: false, sleeping: true, lastActive: 0, spaceId: x.spaceId,
         folderId: x.folderId && folderById(x.folderId) && folderById(x.folderId).spaceId === x.spaceId ? x.folderId : null });
+      const st = state.tabs[state.tabs.length - 1];
+      if (!st.favicon) {           // saved before icons were kept: look up the site's icon without waking the tab
+        let ico = null; try { const o = new URL(x.url); if (/^https?:$/.test(o.protocol)) ico = o.origin + '/favicon.ico'; } catch {}
+        if (ico) faviconData(ico, session.defaultSession).then(d => { if (d && !st.favicon) { st.favicon = d; sync(state); } });
+      }
     }
     const list = urls && urls.length ? urls : [url];
     const firstSaved = saved.length && !url && !(urls && urls.length) ? state.tabs.find(t => t.spaceId === state.spaceId && !t.pinned) || state.tabs.find(t => t.spaceId === state.spaceId) : null;
@@ -695,7 +700,11 @@ function attachView(state, tab, url) {
     tab.title = PAGE_KINDS[pageKindOf(tab.url)] || title; sync(state);
     if (!state.isPrivate && !isInternal(tab.url)) store.updateHistoryTitle(tab.url, title);
   });
-  wc.on('page-favicon-updated', (_, icons) => { tab.favicon = icons[0] || null; sync(state); });
+  wc.on('page-favicon-updated', (_, icons) => {
+    const u = icons[0] || null; tab.favUrl = u;
+    if (!u) { tab.favicon = null; return sync(state); }
+    faviconData(u, wc.session).then(d => { if (tab.favUrl === u) { tab.favicon = d; sync(state); } });
+  });
   wc.on('audio-state-changed', (e) => { tab.audible = !!(e && e.audible); sync(state); });
   const onNav = (u, crossDoc) => {
     const wasPage = !!pageKindOf(tab.url);
@@ -985,7 +994,8 @@ function saveSession() {
     const u = isInternal(t.url) ? displayUrl(t.url) : t.url;     // a page that failed to load keeps its real address
     if (!u) continue;
     urls.push(u);
-    tabsOut.push({ url: u, title: t.title, spaceId: t.spaceId, pinned: !!t.pinned, folderId: t.folderId || null });
+    const fav = t.favicon && t.favicon.startsWith('data:image/') && t.favicon.length < 24000 ? t.favicon : null;   // so sleeping tabs keep their icon
+    tabsOut.push({ url: u, title: t.title, spaceId: t.spaceId, pinned: !!t.pinned, folderId: t.folderId || null, favicon: fav });
   }
   store.setSession(urls);
   if (windows.size) store.setSessionTabs(tabsOut);
@@ -1257,6 +1267,33 @@ function runExtShortcut(state, input) {
     extensions.ctx.router.sendEvent(hit.extId, 'commands.onCommand', hit.name, details);
   } catch (err) { console.error('extension shortcut failed', err); }
   return true;
+}
+
+/* Tab icons are fetched here, with the tab's own session, and handed to the tab strip as data URLs.
+   Loading them straight from the tab strip fails on sites (Google, GitHub…) that forbid other pages from using their icon file. */
+const favCache = new Map();
+function faviconData(url, ses) {
+  if (!url) return Promise.resolve(null);
+  if (/^data:image\//.test(url)) return Promise.resolve(url);
+  if (!/^https?:/i.test(url)) return Promise.resolve(null);
+  if (favCache.has(url)) return favCache.get(url);
+  const p = (async () => {
+    try {
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 8000);
+      const r = await ses.fetch(url, { signal: ctl.signal, credentials: 'omit' });
+      clearTimeout(timer);
+      if (!r.ok) return null;
+      let type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!buf.length || buf.length > 300000) return null;
+      if (!type.startsWith('image/')) type = buf[0] === 0x89 ? 'image/png' : buf.slice(0, 5).toString().includes('<svg') || buf.slice(0, 5).toString() === '<?xml' ? 'image/svg+xml' : 'image/x-icon';
+      return `data:${type};base64,${buf.toString('base64')}`;
+    } catch { return null; }
+  })();
+  favCache.set(url, p);
+  if (favCache.size > 400) favCache.delete(favCache.keys().next().value);
+  p.then(d => { if (!d) setTimeout(() => favCache.delete(url), 60000); });   // retry failures later
+  return p;
 }
 
 function handleShortcut(state, e, input) {
