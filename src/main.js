@@ -1144,7 +1144,7 @@ function sync(state) {
     canGoBack: !!(nav && nav.canGoBack()),
     canGoForward: !!(nav && nav.canGoForward()),
     bookmarked: !!(t && store.isBookmarked(t.url)),
-    translate: t && /^https?:/.test(t.url || '') ? { show: !!(t.tr && t.tr.lang) || (!!t.pageLang && t.pageLang !== baseLang(translateTarget())), on: !!(t.tr && t.tr.lang && !t.tr.busy), busy: !!(t.tr && t.tr.busy), lang: t.tr && t.tr.lang, page: t.pageLang || (t.tr && t.tr.from) || '' } : null,
+    translate: t && /^https?:/.test(t.url || '') ? { show: !!(t.tr && t.tr.lang) || (S('offerTranslate') !== false && !!t.pageLang && t.pageLang !== baseLang(translateTarget())), on: !!(t.tr && t.tr.lang && !t.tr.busy), busy: !!(t.tr && t.tr.busy), lang: t.tr && t.tr.lang, page: t.pageLang || (t.tr && t.tr.from) || '' } : null,
     bookmarks: store.get().bookmarks,
     canReopen: closedTabs.length > 0,
     spaceId: state.spaceId,
@@ -1667,7 +1667,7 @@ const ALLOWED = {
   language: ['auto', ...Object.keys(i18n.LANGS)]
 };
 const BOOLEANS = ['autoUpdate', 'adblock', 'showBookmarks', 'blockThirdPartyCookies', 'gpc', 'askDownload', 'httpsOnly', 'spellcheck',
-  'safeBrowsing', 'downloadProtection', 'preload', 'verticalTabsCollapsed', 'hideGoogleSidebar', 'blocks'];
+  'safeBrowsing', 'downloadProtection', 'preload', 'verticalTabsCollapsed', 'hideGoogleSidebar', 'blocks', 'offerTranslate'];
 
 function permissionList() {
   const out = [];
@@ -1759,6 +1759,7 @@ ipcMain.handle('setSetting', (e, key, value) => {
     value = String(value || '').trim();
     if (value && !/^https?:\/\//i.test(value)) value = 'https://' + value;
   } else if (key === 'verticalTabsWidth') { value = clampSideW(value); liveSideW = null; }
+  else if (key === 'autoTranslate') { if (!Array.isArray(value)) return false; value = [...new Set(value.map(String).filter(x => /^[a-z]{2,3}$/.test(x)))]; }
   else if (!ALLOWED[key]) return false;
   store.setting(key, value);
 

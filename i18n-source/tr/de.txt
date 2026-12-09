@@ -590,3 +590,9 @@
 590|Wird übersetzt…
 591|Übersetzt — klicken, um das Original zu zeigen oder eine andere Sprache zu wählen
 592|OK
+593|Browsersprache
+594|Menüs, Einstellungen und die eigenen Seiten von Open Page. Websites werden ebenfalls nach dieser Sprache gefragt.
+595|Übersetzung von Seiten anbieten
+596|Zeigt die Übersetzen-Schaltfläche in der Adressleiste auf Seiten in einer anderen Sprache.
+597|Immer übersetzt
+598|Seiten in diesen Sprachen werden automatisch übersetzt.

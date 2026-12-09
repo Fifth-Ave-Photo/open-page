@@ -740,11 +740,18 @@ function renderSettings() {
       <div class="set" style="padding:12px 0 0 42px;border:0"><div class="lbl"><b>Download updates automatically</b><span>Off: Open Page tells you when an update is available and waits for you to click Update. On: it downloads in the background, and you still choose when to relaunch.</span></div>${toggle('autoUpdate', s.autoUpdate)}</div>
     </div>
 
-    <h3>Appearance</h3>
+    <h3 id="secLanguage">Language</h3>
     <div class="card">
-      ${set('Language', 'The language for menus, settings and Open Page’s own pages. Websites are also asked for this language.',
+      ${set('Browser language', 'Menus, settings and Open Page’s own pages. Websites are also asked for this language.',
         `<select class="sel" data-select="language" translate="no">${[['auto', `${window.opT ? window.opT('Automatic') : 'Automatic'} (${(settingsMeta.languages || {})[settingsMeta.systemLanguage] || 'English'})`], ...Object.entries(settingsMeta.languages || { en: 'English' })].map(([v, l]) =>
           `<option value="${v}" ${(s.language || 'auto') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`)}
+      ${set('Offer to translate pages', 'Show the translate button in the address bar on pages written in another language.', toggle('offerTranslate', s.offerTranslate !== false))}
+      ${(s.autoTranslate || []).length ? `<div class="set col"><div class="lbl"><b>Always translated</b><span>Pages in these languages are translated automatically.</span></div>
+        <div class="allow-list">${(s.autoTranslate || []).map(c => `<div class="allow-row"><span translate="no">${esc(langLabel(c))}</span><button class="ghost small" data-unautotr="${esc(c)}">Remove</button></div>`).join('')}</div></div>` : ''}
+    </div>
+
+    <h3>Appearance</h3>
+    <div class="card">
       <div class="set col"><div class="lbl"><b>Theme</b></div>
         <div class="themes">${THEMES.map(([v, l]) => `<button class="theme-opt ${s.theme === v ? 'on' : ''}" data-set="theme" data-val="${v}">
           <div class="pv pv-${v}"></div>${l}</button>`).join('')}</div>
@@ -939,6 +946,7 @@ $('#panelBody').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.
 
 /* ---- Settings: left menu + search ---- */
 const SET_ICONS = {
+  language: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16"/>',
   updates: '<path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/>',
   spaces: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   appearance: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
@@ -952,11 +960,15 @@ const SET_ICONS = {
   about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>'
 };
 const setIcon = (t) => {
-  const k = /ad blocker/i.test(t) ? 'security' : /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
+  const k = /^language$/i.test(t) ? 'language' : /ad blocker/i.test(t) ? 'security' : /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
     : /permission/i.test(t) ? 'permissions' : /privacy/i.test(t) ? 'privacy' : /security/i.test(t) ? 'security' : /download/i.test(t) ? 'downloads'
     : /clear|reset/i.test(t) ? 'clear' : 'about';
   return `<svg viewBox="0 0 24 24">${SET_ICONS[k]}</svg>`;
 };
+// A language's name in the browser's own language ("French", "Französisch"…).
+function langLabel(code) {
+  try { const n = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code); return n.charAt(0).toLocaleUpperCase() + n.slice(1); } catch { return code; }
+}
 function buildSettingsNav(body) {
   const root = body.querySelector('.settings'); if (!root) return;
   // group each heading with the cards under it
@@ -1106,6 +1118,8 @@ panelBody.addEventListener('click', async (e) => {
 panelBody.addEventListener('click', (e) => {
   const b = e.target.closest('[data-unallow]');
   if (b) api.send('allowAds', { host: b.dataset.unallow, allowed: false });
+  const a = e.target.closest('[data-unautotr]');
+  if (a) api.setSetting('autoTranslate', (settings.autoTranslate || []).filter(x => x !== a.dataset.unautotr));
 });
 panelBody.addEventListener('submit', (e) => {
   if (e.target.id !== 'allowForm') return;

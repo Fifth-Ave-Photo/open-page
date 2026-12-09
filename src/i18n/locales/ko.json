@@ -590,5 +590,11 @@
 "Translate this page": "이 페이지 번역",
 "Translating…": "번역 중…",
 "Translated — click to show the original or pick another language": "번역됨 — 클릭해 원문을 보거나 다른 언어 선택",
-"OK": "확인"
+"OK": "확인",
+"Browser language": "브라우저 언어",
+"Menus, settings and Open Page’s own pages. Websites are also asked for this language.": "메뉴, 설정, Open Page 자체 페이지에 적용됩니다. 웹사이트에도 이 언어를 요청합니다.",
+"Offer to translate pages": "페이지 번역 제안",
+"Show the translate button in the address bar on pages written in another language.": "다른 언어로 작성된 페이지에서 주소창에 번역 버튼을 표시합니다.",
+"Always translated": "항상 번역",
+"Pages in these languages are translated automatically.": "이 언어로 된 페이지는 자동으로 번역됩니다."
 }

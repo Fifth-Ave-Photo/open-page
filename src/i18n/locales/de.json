@@ -590,5 +590,11 @@
 "Translate this page": "Diese Seite übersetzen",
 "Translating…": "Wird übersetzt…",
 "Translated — click to show the original or pick another language": "Übersetzt — klicken, um das Original zu zeigen oder eine andere Sprache zu wählen",
-"OK": "OK"
+"OK": "OK",
+"Browser language": "Browsersprache",
+"Menus, settings and Open Page’s own pages. Websites are also asked for this language.": "Menüs, Einstellungen und die eigenen Seiten von Open Page. Websites werden ebenfalls nach dieser Sprache gefragt.",
+"Offer to translate pages": "Übersetzung von Seiten anbieten",
+"Show the translate button in the address bar on pages written in another language.": "Zeigt die Übersetzen-Schaltfläche in der Adressleiste auf Seiten in einer anderen Sprache.",
+"Always translated": "Immer übersetzt",
+"Pages in these languages are translated automatically.": "Seiten in diesen Sprachen werden automatisch übersetzt."
 }

@@ -590,5 +590,11 @@
 "Translate this page": "翻译此网页",
 "Translating…": "正在翻译…",
 "Translated — click to show the original or pick another language": "已翻译 — 点击显示原文或选择其他语言",
-"OK": "确定"
+"OK": "确定",
+"Browser language": "浏览器语言",
+"Menus, settings and Open Page’s own pages. Websites are also asked for this language.": "菜单、设置和 Open Page 自带的网页。网站也会收到使用此语言的请求。",
+"Offer to translate pages": "提供网页翻译",
+"Show the translate button in the address bar on pages written in another language.": "在用其他语言编写的网页上，于地址栏中显示翻译按钮。",
+"Always translated": "始终翻译",
+"Pages in these languages are translated automatically.": "这些语言的网页会自动翻译。"
 }

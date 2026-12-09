@@ -590,3 +590,9 @@
 590	Translating…
 591	Translated — click to show the original or pick another language
 592	OK
+593	Browser language
+594	Menus, settings and Open Page’s own pages. Websites are also asked for this language.
+595	Offer to translate pages
+596	Show the translate button in the address bar on pages written in another language.
+597	Always translated
+598	Pages in these languages are translated automatically.

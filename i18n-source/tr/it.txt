@@ -590,3 +590,9 @@
 590|Traduzione…
 591|Tradotta — fai clic per vedere l’originale o scegliere un’altra lingua
 592|OK
+593|Lingua del browser
+594|Menu, impostazioni e pagine di Open Page. Anche ai siti web viene chiesta questa lingua.
+595|Proponi di tradurre le pagine
+596|Mostra il pulsante di traduzione nella barra degli indirizzi sulle pagine scritte in un’altra lingua.
+597|Tradotte sempre
+598|Le pagine in queste lingue vengono tradotte automaticamente.

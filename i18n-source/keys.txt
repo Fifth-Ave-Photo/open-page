@@ -611,3 +611,10 @@ Translate this page
 Translating…
 Translated — click to show the original or pick another language
 OK
+# --- language section
+Browser language
+Menus, settings and Open Page’s own pages. Websites are also asked for this language.
+Offer to translate pages
+Show the translate button in the address bar on pages written in another language.
+Always translated
+Pages in these languages are translated automatically.
