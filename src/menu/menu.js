@@ -1,3 +1,10 @@
+
+function applyTint(t) {   // browser color from Settings → Appearance
+  const b = document.body; b.style.removeProperty('--bg'); b.style.removeProperty('--hl');
+  if (!t) return;
+  const cs = getComputedStyle(b);
+  for (const v of ['--bg', '--hl']) b.style.setProperty(v, `color-mix(in srgb, ${t.c} ${t.p}%, ${cs.getPropertyValue(v).trim()})`);
+}
 const I = {
   tab: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 9v6M9 12h6"/>',
   win: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
@@ -46,6 +53,7 @@ window.drawer.onOpen((d) => {
   closing = false;
   document.body.className = d.theme || '';
   if (d.accent) document.body.style.setProperty('--accent', d.accent);
+  applyTint(d.tint);
   document.getElementById('ver').textContent = 'Version ' + d.version;
   render(d);
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('open')));

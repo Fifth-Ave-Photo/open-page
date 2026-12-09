@@ -19,6 +19,7 @@ function applySettings(s) {
   const ac = s.accentHex || colorHex(s.accent);
   b.style.setProperty('--accent', ac);
   b.style.setProperty('--on-accent', isLight(ac) ? '#16181d' : '#fff');
+  applyBrowserColor(s.browserColor, s.browserTint, s.effectiveTheme);
   if (s.effectiveTheme === 'glass') b.classList.add('glass-' + s.glassStyle);
   if (s.effectiveTheme === 'glass' && !s.vibrancy) b.classList.add('no-vibrancy');
   if (!s.showBookmarks) b.classList.add('no-bm');
@@ -200,6 +201,31 @@ let PALETTE = { amber: '#f5b942', orange: '#ff8a3d', red: '#ff5d5d', rose: '#ff6
   blue: '#4c8dff', sky: '#38bdf8', cyan: '#22d3ee', teal: '#2ec4c4', green: '#3ecf8e', lime: '#a3e635', yellow: '#facc15', gray: '#9aa1ae' };
 function colorHex(c) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : PALETTE[c] || PALETTE.amber; }
 function isLight(hex) { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.6; }
+// Browser color: blend a color into the frame (toolbar, tabs, side bar, panels). Text stays readable because
+// the theme's own light/dark base is kept; only how much color shows changes. Private windows keep their purple.
+const FRAME_VARS = ['--bg', '--bar', '--tab', '--tab-hover', '--field', '--line', '--panel', '--card'];
+const FRAME_BASE = {
+  dark: { '--bg': '#16181d', '--bar': '#1f2229', '--tab': '#2a2e37', '--tab-hover': '#323743', '--field': '#121418', '--line': '#2f333d', '--panel': '#16181d', '--card': '#1f2229' },
+  light: { '--bg': '#e6e8ed', '--bar': '#f6f7f9', '--tab': '#dfe2e8', '--tab-hover': '#e9ebf0', '--field': '#ffffff', '--line': '#d3d7de', '--panel': '#eef0f3', '--card': '#ffffff' }
+};
+const TINT_PCT = { soft: 8, medium: 16, strong: 28, bold: 42 };
+function applyBrowserColor(color, tint, theme) {
+  const b = document.body;
+  for (const v of FRAME_VARS) b.style.removeProperty(v);
+  b.classList.remove('browser-colored');
+  if (!color || color === 'none' || b.classList.contains('private')) return;
+  const c = colorHex(color), pct = TINT_PCT[tint] || TINT_PCT.medium;
+  b.classList.add('browser-colored');
+  if (theme === 'glass') {
+    const frosted = b.classList.contains('glass-frosted');
+    b.style.setProperty('--bar', `color-mix(in srgb, ${c} ${pct + 8}%, ${frosted ? 'rgba(255,255,255,.42)' : 'rgba(10,12,20,.35)'})`);
+    b.style.setProperty('--panel', `color-mix(in srgb, ${c} ${pct + 4}%, ${frosted ? 'rgba(255,255,255,.55)' : 'rgba(10,12,20,.45)'})`);
+    return;
+  }
+  const base = FRAME_BASE[theme === 'light' ? 'light' : 'dark'];
+  for (const v of FRAME_VARS) b.style.setProperty(v, `color-mix(in srgb, ${c} ${v === '--field' ? Math.round(pct * 0.6) : pct}%, ${base[v]})`);
+}
+
 // A row of palette swatches plus a color wheel. data-pick says what it sets ("accent" or "space:<id>").
 function colorPicker(pick, current, cls) {
   const custom = /^#[0-9a-f]{6}$/i.test(current || '');
@@ -712,6 +738,10 @@ function renderSettings() {
       ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Vertical tab width', 'Or drag the edge of the tab list with your mouse. Double-click the edge to reset.',
         seg('verticalTabsWidth', [[200, 'Narrow'], [240, 'Medium'], [300, 'Wide']], Number(s.verticalTabsWidth) || 240)) +
         set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
+      ${set('Browser color', 'Color the whole browser — toolbar, tabs, side bar and menus. Pick a color or use the wheel for any color.',
+        `<div class="swatches"><button class="sw none ${!s.browserColor || s.browserColor === 'none' ? 'on' : ''}" data-pick="browser" data-color="none" title="No color" aria-label="No color"></button>${colorPicker('browser', s.browserColor === 'none' ? '' : s.browserColor, 'sw')}</div>`)}
+      ${s.browserColor && s.browserColor !== 'none' ? set('Browser color strength', '',
+        seg('browserTint', [['soft', 'Soft'], ['medium', 'Medium'], ['strong', 'Strong'], ['bold', 'Bold']], s.browserTint || 'medium')) : ''}
       ${set('Accent color', 'Used for highlights, toggles and the active address bar.',
         `<div class="swatches">${colorPicker('accent', s.accent, 'sw')}</div>`)}
       ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Side bar tint', 'How much of the block color shows in the side tab list. Change a block’s color under Blocks &amp; profiles, or from its ⋯ menu.',
@@ -1044,6 +1074,7 @@ panelBody.addEventListener('click', async (e) => {
 });
 function pickColor(pick, color) {
   if (pick === 'accent') return api.setSetting('accent', color);
+  if (pick === 'browser') return api.setSetting('browserColor', color);
   if (pick.startsWith('space:')) return api.send('updateSpace', { id: pick.slice(6), color });
 }
 // The color wheel: preview live while dragging, save shortly after you stop.
@@ -1053,7 +1084,8 @@ panelBody.addEventListener('input', (e) => {
   if (el.type !== 'color' || !el.dataset.pick) return;
   const c = el.value;
   el.parentElement.style.setProperty('--c', c);
-  if (el.dataset.pick === 'accent') { document.body.style.setProperty('--accent', c); document.body.style.setProperty('--on-accent', isLight(c) ? '#16181d' : '#fff'); }
+  if (el.dataset.pick === 'browser') applyBrowserColor(c, settings.browserTint, settings.effectiveTheme);
+  else if (el.dataset.pick === 'accent') { document.body.style.setProperty('--accent', c); document.body.style.setProperty('--on-accent', isLight(c) ? '#16181d' : '#fff'); }
   else document.documentElement.style.setProperty('--space', c);
   clearTimeout(wheelTimer); wheelTimer = setTimeout(() => pickColor(el.dataset.pick, c), 250);
 });

@@ -532,3 +532,6 @@ body.tab-dragging #sbSpace.drop-into { background: color-mix(in srgb, var(--acce
 body.has-spaces.vtabs.tint-off #sidebar { background: var(--bar); }
 body.has-spaces.vtabs.tint-soft #sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--space) 6%, var(--bar)), color-mix(in srgb, var(--space) 2%, var(--bar))); }
 body.has-spaces.vtabs.tint-strong #sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--space) 26%, var(--bar)), color-mix(in srgb, var(--space) 12%, var(--bar))); }
+
+/* "no color" swatch */
+.sw.none { background: linear-gradient(135deg, transparent 45%, #ff5d5d 45% 55%, transparent 55%), var(--field); box-shadow: inset 0 0 0 1px var(--line); }

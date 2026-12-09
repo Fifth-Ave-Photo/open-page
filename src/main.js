@@ -353,6 +353,8 @@ const PALETTE = { amber: '#f5b942', orange: '#ff8a3d', red: '#ff5d5d', rose: '#f
   blue: '#4c8dff', sky: '#38bdf8', cyan: '#22d3ee', teal: '#2ec4c4', green: '#3ecf8e', lime: '#a3e635', yellow: '#facc15', gray: '#9aa1ae' };
 const SPACE_COLORS = Object.keys(PALETTE);
 const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const frameTint = (state) => (state && state.isPrivate) || !S('browserColor') || S('browserColor') === 'none' ? null
+  : { c: colorHex(S('browserColor')), p: ({ soft: 8, medium: 16, strong: 28, bold: 42 })[S('browserTint')] || 16 };
 const colorHex = (c) => (isHexColor(c) ? c.toLowerCase() : PALETTE[c] || PALETTE.amber);
 const spacesList = () => store.get().spaces;
 const profilesList = () => store.get().profiles;
@@ -1078,7 +1080,7 @@ function showSuggest(state, q, rect) {
   state.suggestSel = -1;
   if (!items.length || state.panelOpen || state.htmlFullscreen) return hideSuggest(state);
   const v = ensureSuggestView(state);
-  const send = () => v.webContents.send('suggest-items', { items, selected: state.suggestSel, theme: themeClass(), accent: colorHex(S('accent')) });
+  const send = () => v.webContents.send('suggest-items', { items, selected: state.suggestSel, theme: themeClass(), accent: colorHex(S('accent')), tint: frameTint(state) });
   if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
   state.win.contentView.addChildView(v);           // (re-)adding puts it on top of the page
   const top = toolbarHeight() - 4;
@@ -1095,7 +1097,7 @@ function hideSuggest(state) {
 }
 function selectSuggest(state, i) {
   state.suggestSel = i;
-  if (state.suggest) state.suggest.webContents.send('suggest-items', { items: state.suggestItems, selected: i, theme: themeClass(), accent: colorHex(S('accent')) });
+  if (state.suggest) state.suggest.webContents.send('suggest-items', { items: state.suggestItems, selected: i, theme: themeClass(), accent: colorHex(S('accent')), tint: frameTint(state) });
 }
 function pickSuggest(state, i) {
   const it = state.suggestItems[i];
@@ -1404,7 +1406,7 @@ function openDrawer(state) {
   state.win.contentView.addChildView(v);           // on top
   v.setVisible(true);
   state.drawerOpen = true;
-  const data = { theme: themeClass(), accent: colorHex(S('accent')), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate };
+  const data = { theme: themeClass(), accent: colorHex(S('accent')), tint: frameTint(state), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate };
   // give the compositor a frame to show the (still transparent) layer before the slide starts
   const send = () => setTimeout(() => { if (state.drawerOpen) { v.webContents.send('drawer-open', data); v.webContents.focus(); } }, 16);
   if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();
@@ -1454,6 +1456,8 @@ const ALLOWED = {
   glassStyle: ['clear', 'frosted', 'tinted'],
   accent: Object.keys(PALETTE),
   sidebarTint: ['off', 'soft', 'normal', 'strong'],
+  browserColor: ['none', ...Object.keys(PALETTE)],
+  browserTint: ['soft', 'medium', 'strong', 'bold'],
   search: Object.keys(SEARCH_ENGINES),
   startup: ['newtab', 'restore'],
   defaultZoom: [75, 90, 100, 110, 125, 150, 175, 200],
@@ -1493,7 +1497,7 @@ ipcMain.handle('getSettings', async () => ({
 }));
 
 ipcMain.handle('setSetting', (e, key, value) => {
-  if (key === 'accent' && isHexColor(value)) value = value.toLowerCase();
+  if ((key === 'accent' || key === 'browserColor') && isHexColor(value)) value = value.toLowerCase();
   else if (ALLOWED[key] && !ALLOWED[key].includes(value)) return false;
   if (BOOLEANS.includes(key)) value = !!value;
   else if (key === 'homepage') {
@@ -1503,7 +1507,7 @@ ipcMain.handle('setSetting', (e, key, value) => {
   else if (!ALLOWED[key]) return false;
   store.setting(key, value);
 
-  if (['theme', 'glassStyle', 'accent'].includes(key) || key === 'search') {
+  if (['theme', 'glassStyle', 'accent', 'browserColor', 'browserTint'].includes(key) || key === 'search') {
     if (key !== 'search') applyThemeAll(); else broadcast('settings', uiSettings());
     // refresh any open start pages so they pick up the change
     for (const s of windows.values()) for (const t of s.tabs) if (isNewtab(t.url) && t.view)
