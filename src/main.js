@@ -321,7 +321,14 @@ function broadcast(channel, payload) {
 
 /* ---------------- appearance (Liquid Glass) ---------------- */
 const SOLID_BG = { dark: '#16181d', light: '#e9ebef', private: '#1b1530' };
+// Windows/Linux: the title bar and dropdown lists are drawn by the system — match them to Open Page's theme.
+function syncNativeTheme() {
+  if (IS_MAC) return;
+  const t = S('theme'), want = t === 'system' ? 'system' : t === 'light' ? 'light' : 'dark';
+  if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want;
+}
 function applyTheme(state) {
+  syncNativeTheme();
   const { win } = state;
   if (win.isDestroyed()) return;
   const glass = effectiveTheme() === 'glass';
@@ -683,7 +690,7 @@ function createWindow({ isPrivate = false, url, urls, restoreTabs } = {}) {
     title: isPrivate ? 'Open Page — Private' : 'Open Page',
     icon: ICON,
     backgroundColor: isPrivate ? SOLID_BG.private : SOLID_BG.dark,
-    ...(IS_MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 13 } } : {}),
+    ...(IS_MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 13 } } : { autoHideMenuBar: true }),   // Windows/Linux: menu bar shows with Alt; the ☰ menu has it all
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       partition: UI_PARTITION,

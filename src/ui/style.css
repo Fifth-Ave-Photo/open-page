@@ -1,5 +1,6 @@
 /* ============ Theme tokens ============ */
 :root {
+  color-scheme: dark;
   --bg: #16181d; --bar: #1f2229; --tab: #2a2e37; --tab-hover: #323743; --text: #e8eaef;
   --muted: #9aa1ae; --accent: #f5b942; --on-accent: #16181d; --field: #121418; --line: #2f333d; --ok: #57c78a;
   --panel: #16181d; --card: #1f2229; --shadow: 0 12px 32px rgba(0,0,0,.45);
@@ -11,6 +12,7 @@ body.accent-green  { --accent: #3ecf8e; --on-accent: #0d2219; }
 body.accent-pink   { --accent: #ff6fae; --on-accent: #2a0d1b; }
 
 body.theme-light {
+  color-scheme: light;
   --bg: #e6e8ed; --bar: #f6f7f9; --tab: #dfe2e8; --tab-hover: #e9ebf0; --text: #1b1d22; --muted: #5d6370;
   --field: #ffffff; --line: #d3d7de; --panel: #eef0f3; --card: #ffffff; --shadow: 0 12px 32px rgba(20,25,40,.18);
 }
@@ -541,3 +543,9 @@ body.has-spaces.vtabs.tint-strong #sidebar { background: linear-gradient(180deg,
 .allow-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--field); }
 .allow-add { display: flex; gap: 8px; margin-top: 4px; }
 .allow-add input { flex: 1; }
+
+/* Dropdown lists are drawn by the OS on Windows: give the options solid theme colors. */
+select option { background: #23262e; color: #e8eaef; }
+body.theme-light select option { background: #ffffff; color: #1b1d22; }
+body.theme-glass.glass-frosted { color-scheme: light; }
+body.theme-glass.glass-frosted select option { background: #ffffff; color: #1b1d22; }
