@@ -3,11 +3,11 @@
   ; The exe must stay castLabs' original (no icon inside), so the shortcuts carry the Open Page icon instead.
   ${if} ${FileExists} "$newStartMenuLink"
     CreateShortCut "$newStartMenuLink" "$appExe" "" "$INSTDIR\resources\icon.ico" 0 "" "" "${APP_DESCRIPTION}"
-    WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
+    WinShell::SetLnkAUMI "$newStartMenuLink" "OpenPage.Browser"
   ${endif}
   ${if} ${FileExists} "$newDesktopLink"
     CreateShortCut "$newDesktopLink" "$appExe" "" "$INSTDIR\resources\icon.ico" 0 "" "" "${APP_DESCRIPTION}"
-    WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+    WinShell::SetLnkAUMI "$newDesktopLink" "OpenPage.Browser"
   ${endif}
   WriteRegStr HKCU "Software\Clients\StartMenuInternet\OpenPage\DefaultIcon" "" "$INSTDIR\resources\icon.ico,0"
   WriteRegStr HKCU "Software\Clients\StartMenuInternet\OpenPage" "" "Open Page"
