@@ -698,6 +698,15 @@ function createWindow({ isPrivate = false, url, urls, restoreTabs } = {}) {
       contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true
     }
   });
+  // Windows: the taskbar button (and anything pinned from it) takes its icon from these window properties.
+  // The exe itself must stay castLabs' original, so its built-in Electron icon can't be changed.
+  if (IS_WIN) {
+    const ico = path.join(process.resourcesPath || '', 'icon.ico');
+    if (fs.existsSync(ico)) try {
+      win.setAppDetails({ appId: 'com.openpage.browser', appIconPath: ico, appIconIndex: 0,
+        relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'Open Page' });
+    } catch {}
+  }
 
   const state = { win, tabs: [], activeId: null, isPrivate, partition, spaceId: isPrivate ? null : firstSpaceId(), panelOpen: false, findOpen: false,
     htmlFullscreen: false, wasFullscreen: false, suggest: null, suggestItems: [], suggestSel: -1 };
