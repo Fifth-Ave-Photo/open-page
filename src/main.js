@@ -80,6 +80,7 @@ app.userAgentFallback = app.userAgentFallback
   .replace(/Chrome\/(\d+)\.[\d.]+/, 'Chrome/$1.0.0.0');
 
 app.setName('Open Page');
+if (process.platform === 'win32') app.setAppUserModelId('com.openpage.browser');   // same ID as the installer's shortcuts, which carry the Open Page icon
 
 // Google's sign-in page refuses browsers it thinks are "embedded" Chromium apps ("This browser or app may not be secure").
 // On Google's sign-in pages only, Open Page presents itself as Firefox — the same approach other independent browsers use.
