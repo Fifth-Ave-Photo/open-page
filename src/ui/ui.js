@@ -30,6 +30,12 @@ function applySettings(s) {
   if (panelKind === 'settings') renderSettings();
 }
 api.on('settings', applySettings);
+// An extension's "open popup" keyboard shortcut (e.g. Bitwarden ⇧⌘Y): press its toolbar button.
+api.on('extAction', (id) => {
+  const list = document.querySelector('browser-action-list');
+  const b = list && list.shadowRoot && list.shadowRoot.querySelector(`[id="${CSS.escape(id)}"]`);
+  if (b) b.click();
+});
 
 let state = { tabs: [], activeId: null, bookmarks: [] };
 let downloads = [];

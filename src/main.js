@@ -1199,11 +1199,73 @@ function run(state, action, arg) {
 }
 const nav = (wc) => wc && wc.navigationHistory;
 
+/* ---------------- extension keyboard shortcuts (manifest "commands") ---------------- */
+// e.g. Bitwarden: ⇧⌘L autofill, ⇧⌘Y open its popup, ⇧⌘9 generate a password. Open Page's own shortcuts win if they clash.
+const extShortcuts = [];
+const KEY_CODES = { Comma: 'Comma', Period: 'Period', Space: 'Space', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+  Insert: 'Insert', Delete: 'Delete', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight' };
+function parseExtShortcut(str) {
+  const parts = String(str || '').split('+').map(x => x.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const k = { meta: false, control: false, alt: false, shift: false, code: null };
+  const mac = process.platform === 'darwin';
+  for (const p of parts.slice(0, -1)) {
+    if (p === 'Command') k.meta = true;
+    else if (p === 'MacCtrl') k.control = true;
+    else if (p === 'Ctrl') { if (mac) k.meta = true; else k.control = true; }   // Chrome maps Ctrl to ⌘ on Mac
+    else if (p === 'Alt') k.alt = true;
+    else if (p === 'Shift') k.shift = true;
+    else return null;
+  }
+  const key = parts[parts.length - 1];
+  if (/^[A-Z]$/i.test(key)) k.code = 'Key' + key.toUpperCase();
+  else if (/^[0-9]$/.test(key)) k.code = 'Digit' + key;
+  else if (KEY_CODES[key]) k.code = KEY_CODES[key];
+  else if (/^F([1-9]|1[0-2])$/.test(key)) k.code = key;
+  else return null;
+  const label = (mac ? [k.control && '⌃', k.alt && '⌥', k.shift && '⇧', k.meta && '⌘'] : [k.control && 'Ctrl', k.alt && 'Alt', k.shift && 'Shift']).filter(Boolean).join(mac ? '' : '+');
+  k.label = label + (mac ? '' : '+') + key;
+  return k;
+}
+function registerExtShortcuts(ext) {
+  unregisterExtShortcuts(ext.id);
+  const cmds = (ext.manifest && ext.manifest.commands) || {};
+  const plat = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform === 'linux' ? 'linux' : 'chromeos';
+  for (const [name, d] of Object.entries(cmds)) {
+    if (name.startsWith('__')) continue;                                        // Firefox/Opera-only commands
+    const sk = d && d.suggested_key && (d.suggested_key[plat] || d.suggested_key.default);
+    const k = parseExtShortcut(sk);
+    if (!k) continue;
+    if (extShortcuts.some(x => x.code === k.code && x.meta === k.meta && x.control === k.control && x.alt === k.alt && x.shift === k.shift)) continue;
+    extShortcuts.push({ ...k, extId: ext.id, name });
+    try {                                                                        // so chrome.commands.getAll() shows the real key
+      const list = extensions && extensions.api && extensions.api.commands && extensions.api.commands.commandMap.get(ext.id);
+      const c = list && list.find(x => x.name === name); if (c) c.shortcut = k.label;
+    } catch {}
+  }
+}
+function unregisterExtShortcuts(extId) { for (let i = extShortcuts.length - 1; i >= 0; i--) if (extShortcuts[i].extId === extId) extShortcuts.splice(i, 1); }
+function runExtShortcut(state, input) {
+  if (!extensions || state.isPrivate || !extShortcuts.length) return false;
+  const hit = extShortcuts.find(x => x.code === input.code && !!input.meta === x.meta && !!input.control === x.control && !!input.alt === x.alt && !!input.shift === x.shift);
+  if (!hit) return false;
+  const t = activeTab(state);
+  if (!t || !t.view || !tabUsesExtensions(state, t)) return false;
+  if (hit.name === '_execute_action') { state.win.webContents.send('extAction', hit.extId); return true; }
+  try {
+    const details = extensions.api.tabs.getTabDetails(t.view.webContents);
+    extensions.ctx.router.sendEvent(hit.extId, 'commands.onCommand', hit.name, details);
+  } catch (err) { console.error('extension shortcut failed', err); }
+  return true;
+}
+
 function handleShortcut(state, e, input) {
   if (input.type !== 'keyDown') return;
   const mod = IS_MAC ? input.meta : input.control;
   const k = (input.key || '').toLowerCase();
   let action = null, arg;
+  // ⇧ combos Open Page doesn't define itself (e.g. Bitwarden ⇧⌘L) go to extensions before the plain ⌘L / ⌘Y handlers below.
+  if (input.shift && !input.alt && !['n', 't', 'b', 'e', 'r', 'j', 'delete', 'backspace', 'tab', 'arrowleft', 'arrowright'].includes(k) && runExtShortcut(state, input)) { e.preventDefault(); return; }
   if (mod && input.shift && k === 'n') action = 'newPrivateWindow';
   else if (mod && input.shift && k === 't') action = 'reopenClosed';
   else if (mod && input.shift && k === 'b') action = 'toggleBookmarksBar';
@@ -1239,7 +1301,8 @@ function handleShortcut(state, e, input) {
   else if (k === 'f5') action = 'reload';
   else if (k === 'f12') action = 'devtools';
   else if (k === 'escape' && state.htmlFullscreen) action = 'exitFullscreen';
-  if (action) { e.preventDefault(); run(state, action, arg); }
+  if (action) { e.preventDefault(); run(state, action, arg); return; }
+  if (input.type === 'keyDown' && (input.meta || input.control || input.alt) && runExtShortcut(state, input)) e.preventDefault();
 }
 
 /* ---------------- IPC ---------------- */
@@ -1512,6 +1575,10 @@ async function setupExtensions() {
       removeWindow: (win) => { if (!win.isDestroyed()) win.close(); }
     });
     setSessionPartitionResolver((p) => (p === TABS_PARTITION_NAME ? session.defaultSession : session.fromPartition(p)));
+    const sx = ses.extensions || ses;
+    sx.on('extension-loaded', (_e, ext) => registerExtShortcuts(ext));
+    sx.on('extension-unloaded', (_e, ext) => unregisterExtShortcuts(ext.id));
+    for (const ext of (sx.getAllExtensions ? sx.getAllExtensions() : [])) registerExtShortcuts(ext);
     ElectronChromeExtensions.handleCRXProtocol(uiSession());
   } catch (e) { console.error('Extension support unavailable:', e); extensions = null; }
 

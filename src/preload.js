@@ -443,7 +443,7 @@ contextBridge.exposeInMainWorld("openPage", {
   refreshFilters: () => ipcRenderer.invoke("refreshFilters"),
   removeExtension: (id) => ipcRenderer.invoke("removeExtension", id),
   on: (channel, cb) => {
-    if (!["tabs", "downloads", "focus", "settings", "update", "extensions", "panelWidth", "pageTab"].includes(channel)) return;
+    if (!["tabs", "downloads", "focus", "settings", "update", "extensions", "panelWidth", "pageTab", "extAction"].includes(channel)) return;
     ipcRenderer.on(channel, (_, payload) => cb(payload));
   }
 });
