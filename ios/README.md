@@ -21,3 +21,6 @@ To refresh Page Shield's rules, download the EasyList files into `lists/` and ru
 
 ## Testing
 `OpenPage/steps.sh` launches a Debug build with `-uitest`: the app then opens a Page Shield test page, a Spanish page, translates it, opens a private tab and the tab switcher on its own, and the script takes a screenshot of each step (set `TEST_LANG` to run it in another language).
+
+## TestFlight
+`OpenPage/upload.sh` archives a Release build and uploads it to App Store Connect (app "Open Page Browser", bundle ID `com.openpage.browser.ios`, team V2ED7TMETG) using the account signed in to Xcode. The build number goes up automatically. Builds go to the internal TestFlight group "Team".
