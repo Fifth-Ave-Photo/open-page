@@ -38,6 +38,8 @@ function init(onChange) {
   notify = onChange || notify;
   if (!HAS_FEED) return set({ status: 'not-configured', message: 'Automatic updates are not set up for this build.' });
   if (!app.isPackaged) return set({ status: 'dev', message: 'Updates are disabled while running from source.' });
+  // Snap Store installs are updated by snapd, not by the app.
+  if (process.env.SNAP) return set({ status: 'not-configured', message: 'Open Page updates automatically from the Snap Store.' });
   if (!IS_MAC) {
     if (!autoUpdater) return set({ status: 'error', message: 'Updater module missing.' });
     autoUpdater.setFeedURL({ provider: 'generic', url: FEED });
@@ -63,7 +65,7 @@ function init(onChange) {
 }
 
 function check() {
-  if (!HAS_FEED || !app.isPackaged) return Promise.resolve(get());
+  if (!HAS_FEED || !app.isPackaged || process.env.SNAP) return Promise.resolve(get());
   if (state.status === 'ready' || state.status === 'downloading') return Promise.resolve(get());
   if (autoUpdater) autoUpdater.autoDownload = autoOn();
   if (IS_MAC) return (checking = checking || macCheck().finally(() => { checking = null; }));

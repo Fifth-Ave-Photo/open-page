@@ -2214,6 +2214,9 @@ else {
   app.on('second-instance', (_, argv) => {
     const u = argv.map(urlFromArg).find(Boolean);
     if (u) return openExternalUrl(u);
+    // Linux launcher actions ("New Window" / "New Private Window").
+    if (argv.includes('--private')) return createWindow({ isPrivate: true });
+    if (argv.includes('--new-window')) return createWindow();
     const s = [...windows.values()].find(x => !x.isPrivate);
     if (s) { if (s.win.isMinimized()) s.win.restore(); s.win.focus(); } else createWindow();
   });
@@ -2240,6 +2243,7 @@ else {
     const restoreTabs = full ? savedTabs : savedTabs.filter(x => x.pinned);
     const hasMain = full && restoreTabs.some(x => !x.pinned && x.spaceId === firstSpaceId());
     createWindow({ url: hasMain ? undefined : (opened || homeUrl()), restoreTabs });
+    if (process.argv.includes('--private')) createWindow({ isPrivate: true });
     ready = true;
     pendingUrls.splice(0).forEach(openExternalUrl);
     let notified = '';

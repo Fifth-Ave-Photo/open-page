@@ -1,0 +1,64 @@
+name: open-page
+title: Open Page
+# The real version is written here by .github/workflows/snap.yml from package.json.
+version: '0'
+summary: Fast, private Chromium browser with built-in ad blocking
+description: |
+  Open Page is a fast, private web browser built on Chromium.
+
+  - Page Shield blocks ads and trackers on every site, with a live count per page.
+  - Blocks keep separate sets of tabs, pinned sites and folders, such as Work and Personal.
+  - Search Tabs finds any open tab and jumps to it.
+  - Translate any page into your language in one click.
+  - Private windows save no history, cookies or cache.
+  - Add extensions from the Chrome Web Store.
+  - Safe Browsing warns you before known phishing and malware pages.
+
+  Open Page collects no personal data. Learn more at https://openpagebrowser.com
+license: MIT
+website: https://openpagebrowser.com
+source-code: https://github.com/Fifth-Ave-Photo/open-page
+contact: mailto:support@fifthavenuephotographic.com
+icon: snap/gui/icon.png
+base: core22
+grade: stable
+confinement: strict
+compression: lzo
+
+architectures:
+  - build-on: amd64
+
+apps:
+  open-page:
+    # Electron's own sandbox can't run inside snap confinement; the snap sandbox isolates the app instead.
+    command: app/open-page-browser --no-sandbox
+    desktop: open-page.desktop
+    extensions: [gnome]
+    plugs:
+      - browser-support
+      - network
+      - home
+      - audio-playback
+      - audio-record
+      - camera
+      - removable-media
+    environment:
+      # Chromium/Electron needs a writable temp dir it can share with the tray/indicator.
+      TMPDIR: $XDG_RUNTIME_DIR
+
+parts:
+  open-page:
+    # dist/linux-unpacked is the app as built by electron-builder (`--linux dir`).
+    plugin: dump
+    source: dist/linux-unpacked
+    organize:
+      '*': app/
+    stage-packages:
+      - libnss3
+      - libnspr4
+      - libxss1
+    prime:
+      - -app/chrome-sandbox
+  desktop-file:
+    plugin: dump
+    source: snap/local
