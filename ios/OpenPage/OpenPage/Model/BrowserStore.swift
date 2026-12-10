@@ -15,6 +15,8 @@ final class BrowserStore {
     var bookmarks: [Bookmark] = []
     var history: [HistoryEntry] = []
     var requestedSheet: BrowserSheet?
+    var closeOverlays = 0
+    var debugTabQuery: String?
     var settings = AppSettings() { didSet { if settings != oldValue { scheduleSave(); onSettingsChange?() } } }
 
     @ObservationIgnored let web = WebPool()
@@ -174,6 +176,7 @@ final class BrowserStore {
     /// When launched with -uitest, walks through the main features on a timer so the build script
     /// can take screenshots of each one.
     func runTestSequence() {
+        if ProcessInfo.processInfo.arguments.contains("-shots") { runScreenshotSequence(); return }
         guard ProcessInfo.processInfo.arguments.contains("-uitest") else { return }
         log.notice("TEST sequence start")
         let steps: [(Double, () -> Void)] = [
@@ -186,6 +189,62 @@ final class BrowserStore {
         ]
         for (t, f) in steps {
             Task { @MainActor in try? await Task.sleep(for: .seconds(t)); f() }
+        }
+    }
+
+    /// App Store screenshots: the script launches a fresh install with -shots. At each screen the app
+    /// writes the shot's name to Documents/shot-request.txt and waits until the script, after taking the
+    /// screenshot, writes the same name to Documents/shot-done.txt.
+    func runScreenshotSequence() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let req = docs.appendingPathComponent("shot-request.txt"), done = docs.appendingPathComponent("shot-done.txt")
+        try? FileManager.default.removeItem(at: done)
+        let u = { (s: String) in URL(string: s)! }
+        func shot(_ name: String) async {
+            try? await Task.sleep(for: .seconds(1.5))
+            try? name.write(to: req, atomically: true, encoding: .utf8)
+            for _ in 0..<120 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if (try? String(contentsOf: done, encoding: .utf8)) == name { return }
+            }
+        }
+        func settle() async {
+            try? await Task.sleep(for: .seconds(1))
+            guard let t = activeTab else { return }
+            let wt = web.tab(t.id)
+            for _ in 0..<60 { if !wt.isLoading { break }; try? await Task.sleep(for: .milliseconds(250)) }
+            // hide site-wide fundraising and notice banners so the page itself shows
+            _ = try? await wt.webView.evaluateJavaScript("""
+              (()=>{const s=document.createElement('style');s.textContent='#siteNotice,#centralNotice,.cn-banner,.frb,.frb-main,[class*="banner-container"],.mw-dismissable-notice{display:none!important}';document.head.appendChild(s);})()
+              """)
+            try? await Task.sleep(for: .seconds(2))
+        }
+        func open(_ s: String) { if let t = activeTab { update(t.id, url: u(s), title: nil); web.load(u(s), in: t.id) } }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            await shot("1-start")
+            open("https://en.wikipedia.org/wiki/Lighthouse"); await settle()
+            await shot("2-browse")
+            for s in ["https://en.wikipedia.org/wiki/Coffee", "https://en.wikipedia.org/wiki/Aurora", "https://www.openstreetmap.org/#map=13/40.7128/-74.0060"] {
+                newTab(url: u(s)); await settle()
+            }
+            if let f = tabs.first { select(f.id) }
+            try? await Task.sleep(for: .seconds(2))
+            requestedSheet = .tabs; try? await Task.sleep(for: .seconds(2))
+            await shot("3-tabs")
+            debugTabQuery = "aur"; try? await Task.sleep(for: .seconds(1.5))
+            await shot("4-search")
+            debugTabQuery = nil; closeOverlays += 1; try? await Task.sleep(for: .seconds(1.5))
+            newTab(url: u("https://es.wikipedia.org/wiki/Aurora_polar")); await settle()
+            if let t = activeTab { web.tab(t.id).translate(to: "en") }
+            try? await Task.sleep(for: .seconds(6))
+            await shot("5-translate")
+            newTab(privately: true); try? await Task.sleep(for: .seconds(1.5))
+            await shot("6-private")
+            if let f = tabs.first { select(f.id) }
+            try? await Task.sleep(for: .seconds(1)); requestedSheet = .settings; try? await Task.sleep(for: .seconds(2))
+            await shot("7-settings")
+            try? "finished".write(to: req, atomically: true, encoding: .utf8)
         }
     }
 

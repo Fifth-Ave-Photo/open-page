@@ -60,9 +60,8 @@ struct SiteIcon: View {
             RoundedRectangle(cornerRadius: size * 0.25).fill(Color.secondary.opacity(0.15))
             Text(String(host.replacingOccurrences(of: "www.", with: "").prefix(1)).uppercased())
                 .font(.system(size: size * 0.55, weight: .semibold)).foregroundStyle(.secondary)
-            if !host.isEmpty, let u = URL(string: "https://icons.duckduckgo.com/ip3/\(host).ico") {
-                AsyncImage(url: u) { img in img.resizable().scaledToFit() } placeholder: { Color.clear }
-                    .frame(width: size * 0.8, height: size * 0.8)
+            if !host.isEmpty {
+                FaviconImage(host: host).frame(width: size * 0.8, height: size * 0.8)
             }
         }
         .frame(width: size, height: size)
@@ -73,4 +72,35 @@ struct BlockDot: View {
     let color: Color
     var size: CGFloat = 9
     var body: some View { Circle().fill(color).frame(width: size, height: size) }
+}
+
+/// Loads a site's icon from the site itself (apple-touch-icon, then favicon.ico), so no
+/// third-party service learns which sites you use. Icons are cached in memory.
+struct FaviconImage: View {
+    let host: String
+    @State private var image: UIImage?
+    var body: some View {
+        Group { if let image { Image(uiImage: image).resizable().scaledToFit() } else { Color.clear } }
+            .task(id: host) { image = await FaviconCache.shared.icon(for: host) }
+    }
+}
+
+actor FaviconCache {
+    static let shared = FaviconCache()
+    private var cache: [String: UIImage] = [:]
+    private var misses: Set<String> = []
+    func icon(for host: String) async -> UIImage? {
+        if let i = cache[host] { return i }
+        if misses.contains(host) { return nil }
+        for path in ["/apple-touch-icon.png", "/favicon.ico"] {
+            guard let u = URL(string: "https://\(host)\(path)") else { continue }
+            var req = URLRequest(url: u, timeoutInterval: 8)
+            req.setValue("image/*", forHTTPHeaderField: "Accept")
+            if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200, let img = UIImage(data: d) {
+                cache[host] = img; return img
+            }
+        }
+        misses.insert(host)
+        return nil
+    }
 }

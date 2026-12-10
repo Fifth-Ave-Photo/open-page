@@ -7,9 +7,9 @@ struct StartPage: View {
 
     private var favorites: [(String, URL)] {
         if !store.bookmarks.isEmpty { return store.bookmarks.prefix(8).map { ($0.title, $0.url) } }
-        return [("Wikipedia", "https://www.wikipedia.org"), ("DuckDuckGo", "https://duckduckgo.com"), ("YouTube", "https://m.youtube.com"),
-                ("Reddit", "https://www.reddit.com"), ("Weather", "https://weather.com"), ("News", "https://apnews.com"),
-                ("Maps", "https://www.openstreetmap.org"), ("Open Page", "https://openpagebrowser.com")]
+        return [("Wikipedia", "https://www.wikipedia.org"), ("DuckDuckGo", "https://duckduckgo.com"), (String(localized: "Maps"), "https://www.openstreetmap.org"),
+                (String(localized: "Archive"), "https://archive.org"), (String(localized: "Books"), "https://www.gutenberg.org"), ("NASA", "https://www.nasa.gov"),
+                (String(localized: "Weather"), "https://www.weather.gov"), ("Open Page", "https://openpagebrowser.com")]
             .map { ($0.0, URL(string: $0.1)!) }
     }
 

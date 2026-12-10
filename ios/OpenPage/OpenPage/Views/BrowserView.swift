@@ -59,8 +59,13 @@ struct BrowserView: View {
         .onChange(of: store.requestedSheet) { _, s in
             guard let s else { return }
             store.requestedSheet = nil
-            if s == .tabs { showTabs = true } else { sheet = s }
+            if s == .tabs { sheet = nil; showTabs = true; return }
+            if showTabs {
+                showTabs = false
+                Task { try? await Task.sleep(for: .milliseconds(700)); sheet = s }
+            } else { sheet = s }
         }
+        .onChange(of: store.closeOverlays) { _, _ in showTabs = false; sheet = nil; editing = false }
     }
 }
 

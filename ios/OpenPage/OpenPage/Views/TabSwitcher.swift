@@ -53,6 +53,7 @@ struct TabSwitcher: View {
                 Button("Close All Tabs", role: .destructive) { store.closeAll() }
             } message: { Text("Pinned tabs stay open.") }
             .sheet(isPresented: $editBlocks) { BlocksEditor() }
+            .onChange(of: store.debugTabQuery) { _, q in if let q { query = q } }
         }
     }
 
