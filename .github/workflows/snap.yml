@@ -1,5 +1,6 @@
 # Builds Open Page for Linux on GitHub's machines:
 #   • the Snap Store package (snap/snapcraft.yaml), smoke-tested on the runner, then uploaded to the Snap Store
+#     (optional: snapcraft.io "Build from GitHub" can build and publish the same recipe instead)
 #   • the .AppImage and .deb, attached to the matching GitHub release (vX.Y.Z)
 # Start it from the Actions tab ("Run workflow") or by pushing a tag like v2.0.21.
 #
@@ -28,6 +29,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Read version
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # Same recipe snapcraft.io "Build from GitHub" uses (snap/snapcraft.yaml builds the app from source).
+      - name: Build snap
+        id: snap
+        uses: snapcore/action-build@v1
+
       - run: npm ci || npm install
       - run: npm run build:preload
 
@@ -41,17 +51,6 @@ jobs:
           npx electron-builder --linux dir AppImage deb --x64 --publish never
           git checkout package.json
           ls -la dist dist/linux-unpacked
-
-      - name: Set snap version from package.json
-        id: ver
-        run: |
-          VER=$(node -p "require('./package.json').version")
-          sed -i "s/^version: .*/version: '$VER'/" snap/snapcraft.yaml
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-
-      - name: Build snap
-        id: snap
-        uses: snapcore/action-build@v1
 
       - name: Smoke test the snap
         run: |

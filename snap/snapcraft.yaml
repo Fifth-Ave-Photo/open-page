@@ -1,7 +1,6 @@
 name: open-page
 title: Open Page
-# The real version is written here by .github/workflows/snap.yml from package.json.
-version: '0'
+adopt-info: open-page
 summary: Fast, private Chromium browser with built-in ad blocking
 description: |
   Open Page is a fast, private web browser built on Chromium.
@@ -48,11 +47,23 @@ apps:
 
 parts:
   open-page:
-    # dist/linux-unpacked is the app as built by electron-builder (`--linux dir`).
-    plugin: dump
-    source: dist/linux-unpacked
-    organize:
-      '*': app/
+    # Builds the Linux app from source with electron-builder (`--linux dir`), then packs it under app/.
+    # Works on snapcraft.io "Build from GitHub" (Launchpad) and in .github/workflows/snap.yml.
+    plugin: nil
+    source: .
+    build-snaps:
+      - node/22/stable
+    build-packages:
+      - git
+      - python3
+    override-build: |
+      rm -rf dist node_modules
+      npm ci --no-audit --no-fund
+      npm run build:preload
+      npx electron-builder --linux dir --x64 --publish never
+      mkdir -p "$CRAFT_PART_INSTALL/app"
+      cp -a dist/linux-unpacked/. "$CRAFT_PART_INSTALL/app/"
+      craftctl set version="$(node -p "require('./package.json').version")"
     stage-packages:
       - libnss3
       - libnspr4
