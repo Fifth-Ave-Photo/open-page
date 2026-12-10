@@ -620,3 +620,4 @@
 620|Nada novo para importar
 621|Importar favoritos e histórico…
 622|Importar favoritos
+623|Desafixar todas as guias

@@ -620,3 +620,4 @@
 620|Nichts Neues zu importieren
 621|Lesezeichen und Verlauf importieren…
 622|Lesezeichen importieren
+623|Alle Tabs loslösen

@@ -620,5 +620,6 @@
 "Imported {b} bookmarks and {h} history items": "Importati {b} preferiti e {h} elementi della cronologia",
 "Nothing new to import": "Niente di nuovo da importare",
 "Import Bookmarks and History…": "Importa preferiti e cronologia…",
-"Import Bookmarks": "Importa preferiti"
+"Import Bookmarks": "Importa preferiti",
+"Unpin All Tabs": "Sblocca tutte le schede"
 }

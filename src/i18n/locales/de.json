@@ -620,5 +620,6 @@
 "Imported {b} bookmarks and {h} history items": "{b} Lesezeichen und {h} Verlaufseinträge importiert",
 "Nothing new to import": "Nichts Neues zu importieren",
 "Import Bookmarks and History…": "Lesezeichen und Verlauf importieren…",
-"Import Bookmarks": "Lesezeichen importieren"
+"Import Bookmarks": "Lesezeichen importieren",
+"Unpin All Tabs": "Alle Tabs loslösen"
 }

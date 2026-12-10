@@ -643,3 +643,5 @@ Imported {b} bookmarks and {h} history items
 Nothing new to import
 Import Bookmarks and History…
 Import Bookmarks
+# --- unpin all
+Unpin All Tabs

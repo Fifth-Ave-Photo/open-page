@@ -620,3 +620,4 @@
 620	Nothing new to import
 621	Import Bookmarks and History…
 622	Import Bookmarks
+623	Unpin All Tabs

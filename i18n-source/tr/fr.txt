@@ -620,3 +620,4 @@
 620|Rien de nouveau à importer
 621|Importer les favoris et l’historique…
 622|Importer des favoris
+623|Détacher tous les onglets

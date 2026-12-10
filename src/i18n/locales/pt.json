@@ -620,5 +620,6 @@
 "Imported {b} bookmarks and {h} history items": "{b} favoritos e {h} itens do histórico importados",
 "Nothing new to import": "Nada novo para importar",
 "Import Bookmarks and History…": "Importar favoritos e histórico…",
-"Import Bookmarks": "Importar favoritos"
+"Import Bookmarks": "Importar favoritos",
+"Unpin All Tabs": "Desafixar todas as guias"
 }

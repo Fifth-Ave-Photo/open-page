@@ -620,5 +620,6 @@
 "Imported {b} bookmarks and {h} history items": "Импортировано закладок: {b}, записей истории: {h}",
 "Nothing new to import": "Нечего импортировать",
 "Import Bookmarks and History…": "Импортировать закладки и историю…",
-"Import Bookmarks": "Импорт закладок"
+"Import Bookmarks": "Импорт закладок",
+"Unpin All Tabs": "Открепить все вкладки"
 }

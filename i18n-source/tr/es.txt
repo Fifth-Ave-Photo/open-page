@@ -620,3 +620,4 @@
 620|No hay nada nuevo que importar
 621|Importar marcadores e historial…
 622|Importar marcadores
+623|Dejar de fijar todas las pestañas

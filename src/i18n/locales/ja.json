@@ -620,5 +620,6 @@
 "Imported {b} bookmarks and {h} history items": "ブックマーク {b} 件と履歴 {h} 件をインポートしました",
 "Nothing new to import": "新しくインポートするものはありません",
 "Import Bookmarks and History…": "ブックマークと履歴をインポート…",
-"Import Bookmarks": "ブックマークをインポート"
+"Import Bookmarks": "ブックマークをインポート",
+"Unpin All Tabs": "すべてのタブの固定を解除"
 }

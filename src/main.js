@@ -1027,6 +1027,10 @@ function setPinned(state, tab, pinned) {
   sync(state);
 }
 
+// Every pinned tab you can see becomes a normal tab, keeping its order; nothing is closed.
+function unpinAll(state) {
+  for (const t of spaceTabs(state).filter(t => t.pinned).reverse()) setPinned(state, t, false);
+}
 function tabMenu(state, id) {
   const tab = state.tabs.find(t => t.id === id);
   if (!tab) return;
@@ -1039,6 +1043,8 @@ function tabMenu(state, id) {
     { label: 'Reload', click: () => wc.reload() },
     { label: 'Duplicate', click: () => createTab(state, tab.url, { index: i + 1 }) },
     { label: tab.pinned ? 'Unpin Tab' : 'Pin Tab', click: () => setPinned(state, tab, !tab.pinned) },
+    ...(spaceTabs(state).filter(t => t.pinned).length > 1 || (tab.pinned && spaceTabs(state).some(t => t.pinned && t !== tab))
+      ? [{ label: 'Unpin All Tabs', click: () => unpinAll(state) }] : []),
     { label: tab.muted ? 'Unmute Tab' : 'Mute Tab', click: () => { tab.muted = !tab.muted; wc.setAudioMuted(tab.muted); sync(state); } },
     { label: 'Bookmark Tab', enabled: !isInternal(tab.url), click: () => { if (!store.isBookmarked(tab.url)) store.toggleBookmark(tab.url, tab.title); syncAll(); } },
     ...(state.isPrivate ? [] : [{ label: 'Add to Folder', submenu: [
@@ -1352,6 +1358,7 @@ function run(state, action, arg) {
     }
     case 'sidebarWidth': liveSideW = arg == null ? null : clampSideW(arg); return layoutAll();
     case 'tabMenu': return tabMenu(state, arg);
+    case 'unpinAll': return unpinAll(state);
     case 'toggleMute': { const x = state.tabs.find(y => y.id === arg); if (x) { x.muted = !x.muted; if (x.view) x.view.webContents.setAudioMuted(x.muted); sync(state); } return; }
     case 'reopenClosed': return reopenClosed(state);
     case 'navigate': {

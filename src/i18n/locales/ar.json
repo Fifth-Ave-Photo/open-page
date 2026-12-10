@@ -620,5 +620,6 @@
 "Imported {b} bookmarks and {h} history items": "تم استيراد {b} من الإشارات المرجعية و{h} من عناصر السجل",
 "Nothing new to import": "لا يوجد شيء جديد للاستيراد",
 "Import Bookmarks and History…": "استيراد الإشارات المرجعية والسجل…",
-"Import Bookmarks": "استيراد الإشارات المرجعية"
+"Import Bookmarks": "استيراد الإشارات المرجعية",
+"Unpin All Tabs": "إلغاء تثبيت كل علامات التبويب"
 }

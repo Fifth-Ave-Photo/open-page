@@ -620,5 +620,6 @@
 "Imported {b} bookmarks and {h} history items": "已导入 {b} 个书签和 {h} 条历史记录",
 "Nothing new to import": "没有新的内容需要导入",
 "Import Bookmarks and History…": "导入书签和历史记录…",
-"Import Bookmarks": "导入书签"
+"Import Bookmarks": "导入书签",
+"Unpin All Tabs": "取消固定所有标签页"
 }

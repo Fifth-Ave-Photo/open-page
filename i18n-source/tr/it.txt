@@ -620,3 +620,4 @@
 620|Niente di nuovo da importare
 621|Importa preferiti e cronologia…
 622|Importa preferiti
+623|Sblocca tutte le schede
