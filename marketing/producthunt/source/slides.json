@@ -1,0 +1,56 @@
+[
+ {
+  "name": "1-open-page",
+  "img": "/tmp/sc-hero.png",
+  "a1": "rgba(52,211,153,.30)",
+  "a2": "rgba(245,158,11,.22)",
+  "h": "The browser that gets out of your way",
+  "p": "Fast, private and free. Ads and trackers are blocked from the very first page.",
+  "extra": "<div class=pill style='right:44px;top:calc(var(--wt) - 18px);--dot:#f59e0b'><i></i>14 ads &amp; trackers blocked</div>"
+ },
+ {
+  "name": "2-blocks",
+  "img": "/tmp/sc-vertical.png",
+  "a1": "rgba(59,130,246,.32)",
+  "a2": "rgba(52,211,153,.18)",
+  "h": "Keep work and life in separate Blocks",
+  "p": "Each Block has its own tabs, pinned sites and folders. Put tabs on top or down the side.",
+  "extra": ""
+ },
+ {
+  "name": "3-tab-search",
+  "img": "/tmp/sc-search.png",
+  "a1": "rgba(167,139,250,.30)",
+  "a2": "rgba(59,130,246,.20)",
+  "h": "Find any tab in a second",
+  "p": "Search every open tab across all your Blocks, then jump straight to it.",
+  "extra": ""
+ },
+ {
+  "name": "4-translate",
+  "img": "/tmp/sc-translate.png",
+  "a1": "rgba(244,63,94,.26)",
+  "a2": "rgba(245,158,11,.20)",
+  "h": "Read the whole web",
+  "p": "Translate any page in one click. Open Page itself speaks 10 languages.",
+  "extra": "<style>.win{left:470px;right:40px;top:calc(var(--wt) + 60px)}.back{position:absolute;left:40px;width:700px;top:var(--wt);bottom:-30px;border-radius:12px;overflow:hidden;z-index:1;box-shadow:0 20px 60px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}.back img{width:100%;height:100%;object-fit:cover;object-position:left top;display:block}</style><div class=back><img src='file:///tmp/sc-original.png'></div><div class=lab style='left:52px;top:calc(var(--wt) + 50px)'>Original \u00b7 Spanish</div><div class=lab style='right:56px;top:calc(var(--wt) + 110px);background:#16a34a'>Translated \u00b7 English</div>"
+ },
+ {
+  "name": "5-import",
+  "img": "/tmp/sc-import.png",
+  "a1": "rgba(245,158,11,.26)",
+  "a2": "rgba(52,211,153,.18)",
+  "h": "Switch in under a minute",
+  "p": "Bring your bookmarks and history from Chrome, Edge, Brave, Firefox and more.",
+  "extra": ""
+ },
+ {
+  "name": "6-make-it-yours",
+  "img": "/tmp/sc-light.png",
+  "a1": "rgba(52,211,153,.26)",
+  "a2": "rgba(236,72,153,.20)",
+  "h": "Make it yours",
+  "p": "Light, dark or Liquid Glass. Any accent color. Tabs on top or down the side.",
+  "extra": "<style>.win{left:400px;right:40px;top:calc(var(--wt) + 90px)}.st{position:absolute;border-radius:12px;overflow:hidden;bottom:-30px;box-shadow:0 20px 60px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}.st img{width:100%;height:100%;object-fit:cover;object-position:left top;display:block}</style><div class=st style='left:40px;width:640px;top:var(--wt);z-index:1'><img src='file:///tmp/sc-vertical.png'></div><div class=st style='left:220px;width:680px;top:calc(var(--wt) + 45px);z-index:1'><img src='file:///tmp/sc-glass.png'></div><div class=lab style='left:52px;top:calc(var(--wt) + 12px)'>Dark \u00b7 side tabs</div><div class=lab style='left:232px;top:calc(var(--wt) + 57px)'>Liquid Glass</div><div class=lab style='left:412px;top:calc(var(--wt) + 102px)'>Light</div>"
+ }
+]
