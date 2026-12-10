@@ -1,6 +1,30 @@
 # Open Page
 
-A fast, private Chromium-based desktop browser built with Electron.
+A fast, private Chromium-based desktop browser for Mac, Windows and Linux, built with Electron.
+**Latest version: 2.0.20** · Download at [openpagebrowser.com](https://openpagebrowser.com)
+
+![Open Page](marketing/producthunt/Open%20Page%20PH%201-open-page.png)
+
+## What's new in 2.0
+- **Blocks:** separate sets of tabs, pinned sites and folders (for example Work and Personal), each with its own name and color. Blocks can be turned off entirely in Settings (2.0.16).
+- **Tabs on top or down the side**, tab folders, pinned tabs, and **Unpin All Tabs** in the tab right-click menu (2.0.20).
+- **Search Tabs:** find any open tab across every Block and jump to it (2.0.19).
+- **Import** bookmarks and history from Chrome, Edge, Brave and Firefox: Settings → Import (2.0.19).
+- **10 languages** for the browser itself, with Language as its own Settings section (2.0.17, 2.0.18).
+- **Translate pages** in one click, with an option to offer or translate automatically (2.0.17).
+
+| | |
+|---|---|
+| ![Blocks](marketing/producthunt/Open%20Page%20PH%202-blocks.png) | ![Tab search](marketing/producthunt/Open%20Page%20PH%203-tab-search.png) |
+| ![Translate](marketing/producthunt/Open%20Page%20PH%204-translate.png) | ![Themes](marketing/producthunt/Open%20Page%20PH%206-make-it-yours.png) |
+
+## Build it yourself
+```
+npm install
+npm start              # run from source
+npm run dist:mac       # or dist:win / dist:linux
+```
+Signed Mac release builds use `npm run dist:mac:release` with `MAC_SIGN_IDENTITY` set.
 
 ## Features
 - Tabs (middle-click to close, Ctrl+Tab to switch), back/forward/reload/stop, home
