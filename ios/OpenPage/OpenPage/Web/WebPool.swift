@@ -215,7 +215,7 @@ enum ErrorPage {
         <style>body{font:17px -apple-system,system-ui;margin:0;display:grid;place-items:center;min-height:90vh;color:#1f2328;background:#f6f8fa;text-align:center;padding:24px}
         @media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}} h1{font-size:22px;margin:16px 0 8px} p{opacity:.7;margin:0 0 20px;word-break:break-word}
         a{display:inline-block;background:#34d399;color:#0d1117;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:600}</style>
-        <div><div style="font-size:44px">🌐</div><h1>Open Page can't open this page</h1><p>\(esc(message))</p><a href="\(esc(url))">Try again</a></div>
+        <div><div style="font-size:44px">🌐</div><h1>\(esc(String(localized: "Open Page can't open this page")))</h1><p>\(esc(message))</p><a href="\(esc(url))">\(esc(String(localized: "Try Again")))</a></div>
         """
     }
 }

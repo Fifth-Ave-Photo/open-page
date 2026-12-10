@@ -14,6 +14,7 @@ final class BrowserStore {
     var isPrivate = false
     var bookmarks: [Bookmark] = []
     var history: [HistoryEntry] = []
+    var requestedSheet: BrowserSheet?
     var settings = AppSettings() { didSet { if settings != oldValue { scheduleSave(); onSettingsChange?() } } }
 
     @ObservationIgnored let web = WebPool()
@@ -152,12 +153,83 @@ final class BrowserStore {
         }
     }
 
+    /// openpage://open?url=…[&private=1] opens a page; http(s) links open in a new tab.
     func openExternal(_ url: URL) {
-        var u = url
-        if url.scheme == "openpage", let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let s = c.queryItems?.first(where: { $0.name == "url" })?.value, let target = URL(string: s) { u = target }
-        newTab(url: u, privately: false)
+        guard url.scheme == "openpage" else { newTab(url: url, privately: false); return }
+        let c = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let q = { (n: String) in c?.queryItems?.first(where: { $0.name == n })?.value }
+        switch url.host() {
+        case "open":
+            if let s = q("url"), let target = URL(string: s) { newTab(url: target, privately: q("private") == "1") }
+        case "search":
+            if let s = q("q") { newTab(url: settings.searchEngine.url(for: s), privately: false) }
+        #if DEBUG
+        case "test": runTest(url.lastPathComponent, q)
+        #endif
+        default: break
+        }
     }
+
+    #if DEBUG
+    /// When launched with -uitest, walks through the main features on a timer so the build script
+    /// can take screenshots of each one.
+    func runTestSequence() {
+        guard ProcessInfo.processInfo.arguments.contains("-uitest") else { return }
+        log.notice("TEST sequence start")
+        let steps: [(Double, () -> Void)] = [
+            (3, { self.runTest("shield", { _ in nil }) }),
+            (15, { self.newTab(url: URL(string: "https://es.wikipedia.org/wiki/Espa%C3%B1a")!, privately: false) }),
+            (25, { self.runTest("translate", { _ in "en" }) }),
+            (35, { self.newTab(url: URL(string: "https://example.com")!, privately: true) }),
+            (41, { self.requestedSheet = .tabs }),
+            (45, { self.requestedSheet = .settings }),
+        ]
+        for (t, f) in steps {
+            Task { @MainActor in try? await Task.sleep(for: .seconds(t)); f() }
+        }
+    }
+
+    /// Hooks the build scripts use to check the app in the Simulator.
+    private func runTest(_ name: String, _ q: (String) -> String?) {
+        switch name {
+        case "settings": requestedSheet = .settings
+        case "tabs": requestedSheet = .tabs
+        case "translate":
+            if let t = activeTab { web.tab(t.id).translate(to: q("to") ?? "en") }
+        case "original":
+            if let t = activeTab { web.tab(t.id).showOriginal() }
+        case "shield":
+            let t = newTab(privately: false)
+            let page = """
+            <!doctype html><meta name=viewport content="width=device-width"><title>Shield test</title><body style="font:20px -apple-system;padding:30px">
+            <h2>Page Shield test</h2><p id=r>running…</p><script>
+            const urls = ['https://securepubads.g.doubleclick.net/tag/js/gpt.js','https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js',
+              'https://www.google-analytics.com/analytics.js','https://static.criteo.net/js/ld/publishertag.js','https://cdn.taboola.com/libtrc/loader.js'];
+            const control = 'https://www.wikipedia.org/static/favicon/wikipedia.ico';
+            let blocked = 0, loaded = 0, done = 0, ctl = 'pending';
+            const fin = () => { if (++done === urls.length + 1) { const s = `blocked=${blocked} loaded=${loaded} control=${ctl}`; document.getElementById('r').textContent = s; document.title = 'shield ' + s; } };
+            for (const u of urls) { const s = document.createElement('script'); s.src = u; s.onload = () => { loaded++; fin(); }; s.onerror = () => { blocked++; fin(); }; document.head.appendChild(s); }
+            const i = new Image(); i.onload = () => { ctl = 'loaded'; fin(); }; i.onerror = () => { ctl = 'error'; fin(); }; i.src = control;
+            </script>
+            """
+            let wt = web.tab(t.id)
+            update(t.id, url: URL(string: "https://shield-test.openpagebrowser.com/"), title: "Shield test")
+            ContentBlocker.shared.whenReady { [weak self] _ in
+                guard let self else { return }
+                self.web.applyShield(to: wt, for: URL(string: "https://shield-test.openpagebrowser.com/"))
+                wt.webView.loadHTMLString(page, baseURL: URL(string: "https://shield-test.openpagebrowser.com/"))
+                Task { @MainActor in
+                    for _ in 0..<40 {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        if let title = wt.webView.title, title.hasPrefix("shield ") { log.notice("TEST \(title, privacy: .public)"); return }
+                    }
+                    log.notice("TEST shield timed out")
+                }
+            }
+        default: break
+        }
+    }
+    #endif
 
     // MARK: Blocks
     func switchBlock(_ id: UUID) {

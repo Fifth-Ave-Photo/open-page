@@ -45,7 +45,7 @@ struct StartPage: View {
 
                 if !store.isPrivate {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(store.bookmarks.isEmpty ? "Suggested" : "Favorites").font(.headline).padding(.horizontal, 24)
+                        Text(store.bookmarks.isEmpty ? LocalizedStringKey("Suggested") : LocalizedStringKey("Favorites")).font(.headline).padding(.horizontal, 24)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 18) {
                             ForEach(favorites, id: \.1) { f in
                                 Button { open(f.1) } label: {

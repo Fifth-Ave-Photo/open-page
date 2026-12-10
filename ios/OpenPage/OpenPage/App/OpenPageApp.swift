@@ -12,7 +12,12 @@ struct OpenPageApp: App {
                 .tint(.opAccent)
                 .preferredColorScheme(store.settings.theme.colorScheme)
                 .onOpenURL { url in store.openExternal(url) }
-                .task { ContentBlocker.shared.prepare() }
+                .task {
+                    ContentBlocker.shared.prepare()
+                    #if DEBUG
+                    store.runTestSequence()
+                    #endif
+                }
         }
         .onChange(of: phase) { _, p in if p != .active { store.saveNow() } }
     }

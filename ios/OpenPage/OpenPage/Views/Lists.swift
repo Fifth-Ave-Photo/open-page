@@ -117,8 +117,8 @@ struct SettingsView: View {
                         NavigationLink("Sites with Page Shield off (\(store.settings.allowedSites.count))") { AllowedSitesView() }
                     }
                 } header: { Text("Privacy") } footer: {
-                    Text(ContentBlocker.shared.list != nil ? "On: over 50,000 ad and tracker rules from EasyList and EasyPrivacy."
-                         : ContentBlocker.shared.failed ? "Page Shield couldn't load its rules." : "Getting Page Shield ready…")
+                    Text(ContentBlocker.shared.list != nil ? LocalizedStringKey("On: over 50,000 ad and tracker rules from EasyList and EasyPrivacy.")
+                         : ContentBlocker.shared.failed ? LocalizedStringKey("Page Shield couldn't load its rules.") : LocalizedStringKey("Getting Page Shield ready…"))
                 }
                 Section {
                     Picker("Translate Pages To", selection: $store.settings.translateTo) {

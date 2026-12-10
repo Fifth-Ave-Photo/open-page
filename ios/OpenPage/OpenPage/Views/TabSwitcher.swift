@@ -29,7 +29,7 @@ struct TabSwitcher: View {
             .background(Color(.systemGroupedBackground))
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search tabs")
             .safeAreaInset(edge: .top) { if query.isEmpty { blockChips } }
-            .navigationTitle(store.isPrivate ? "Private" : (store.settings.blocksEnabled ? (store.activeBlock?.name ?? "") : String(localized: "Tabs")))
+            .navigationTitle(store.isPrivate ? String(localized: "Private") : (store.settings.blocksEnabled ? (store.activeBlock?.name ?? "") : String(localized: "Tabs")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -158,7 +158,7 @@ struct TabCard: View {
         .onTapGesture(perform: open)
         .contextMenu {
             if !store.privateTabs.contains(where: { $0.id == state.id }) {
-                Button(state.pinned ? "Unpin Tab" : "Pin Tab", systemImage: state.pinned ? "pin.slash" : "pin") { store.setPinned(state.id, !state.pinned) }
+                Button(state.pinned ? LocalizedStringKey("Unpin Tab") : LocalizedStringKey("Pin Tab"), systemImage: state.pinned ? "pin.slash" : "pin") { store.setPinned(state.id, !state.pinned) }
                 if store.visibleTabs.filter(\.pinned).count > 1 || (state.pinned && store.visibleTabs.contains { $0.pinned && $0.id != state.id }) {
                     Button("Unpin All Tabs", systemImage: "pin.slash") { store.unpinAll() }
                 }

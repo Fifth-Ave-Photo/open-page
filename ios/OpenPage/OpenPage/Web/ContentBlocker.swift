@@ -1,4 +1,7 @@
 import WebKit
+import os
+
+let log = Logger(subsystem: "com.openpage.browser.ios", category: "app")
 
 /// Page Shield on iPhone: EasyList, EasyPrivacy and Open Page's own lists, compiled once into
 /// WebKit's native content blocker (it runs inside WebKit, so pages load faster, not slower).
@@ -10,6 +13,7 @@ final class ContentBlocker {
     private var waiting: [(WKContentRuleList?) -> Void] = []
     private var started = false
     private let identifier = "openpage-shield"
+    private var startedAt = Date()
 
     /// The version of the bundled rules, so an app update recompiles them.
     private var version: String {
@@ -21,6 +25,7 @@ final class ContentBlocker {
     func prepare() {
         guard !started else { return }
         started = true
+        startedAt = .now
         let store = WKContentRuleListStore.default()!
         let key = "shield-version"
         let wanted = version
@@ -40,7 +45,7 @@ final class ContentBlocker {
               let json = try? String(contentsOfFile: path, encoding: .utf8) else { finish(nil); return }
         store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) { [weak self] list, error in
             Task { @MainActor in
-                if let error { print("Page Shield rules failed to compile:", error); self?.failed = true }
+                if let error { log.error("Page Shield rules failed to compile: \(String(describing: error), privacy: .public)"); self?.failed = true }
                 if list != nil { UserDefaults.standard.set(wanted, forKey: key) }
                 self?.finish(list)
             }
@@ -49,6 +54,7 @@ final class ContentBlocker {
 
     private func finish(_ l: WKContentRuleList?) {
         list = l
+        log.notice("Page Shield \(l != nil ? "ready" : "unavailable", privacy: .public) after \(Date().timeIntervalSince(self.startedAt), privacy: .public)s")
         let w = waiting; waiting.removeAll()
         w.forEach { $0(l) }
     }

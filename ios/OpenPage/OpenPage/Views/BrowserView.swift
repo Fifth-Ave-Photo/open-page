@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 enum BrowserSheet: String, Identifiable {
-    case bookmarks, history, settings, translate, blocks
+    case bookmarks, history, settings, translate, blocks, tabs
     var id: String { rawValue }
 }
 
@@ -52,9 +52,15 @@ struct BrowserView: View {
             case .settings: SettingsView()
             case .blocks: BlocksEditor()
             case .translate: if let t = store.activeTab { TranslateSheet(tab: store.web.tab(t.id)) }
+            case .tabs: EmptyView()
             }
         }
         .onAppear { store.onSettingsChange = { [weak store] in store?.web.reapplyShield() } }
+        .onChange(of: store.requestedSheet) { _, s in
+            guard let s else { return }
+            store.requestedSheet = nil
+            if s == .tabs { showTabs = true } else { sheet = s }
+        }
     }
 }
 
@@ -163,15 +169,15 @@ struct BottomBar: View {
                     store.isBookmarked(state.url) ? Label("Remove Bookmark", systemImage: "bookmark.slash") : Label("Add Bookmark", systemImage: "bookmark")
                 }
                 Button { sheet = .translate } label: {
-                    Label(tab.translatedTo == nil ? "Translate Page" : "Translation", systemImage: "translate")
+                    Label(tab.translatedTo == nil ? LocalizedStringKey("Translate Page") : LocalizedStringKey("Translation"), systemImage: "translate")
                 }
                 Button { tab.webView.findInteraction?.presentFindNavigator(showingReplace: false) } label: { Label("Find on Page", systemImage: "doc.text.magnifyingglass") }
                 Button { tab.setDesktopSite(!tab.desktopSite) } label: {
-                    Label(tab.desktopSite ? "Request Mobile Site" : "Request Desktop Site", systemImage: tab.desktopSite ? "iphone" : "desktopcomputer")
+                    Label(tab.desktopSite ? LocalizedStringKey("Request Mobile Site") : LocalizedStringKey("Request Desktop Site"), systemImage: tab.desktopSite ? "iphone" : "desktopcomputer")
                 }
                 if store.settings.shield {
                     Button { store.setShield(!shieldOn, for: state.url); store.web.applyShield(to: tab, for: state.url); tab.webView.reload() } label: {
-                        Label(shieldOn ? "Turn Off Page Shield for This Site" : "Turn On Page Shield for This Site", systemImage: shieldOn ? "shield.slash" : "shield.lefthalf.filled")
+                        Label(shieldOn ? LocalizedStringKey("Turn Off Page Shield for This Site") : LocalizedStringKey("Turn On Page Shield for This Site"), systemImage: shieldOn ? "shield.slash" : "shield.lefthalf.filled")
                     }
                 }
                 Divider()

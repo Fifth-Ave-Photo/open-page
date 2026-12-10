@@ -13,6 +13,7 @@ APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" 
 xcrun simctl boot "$DEV" 2>/dev/null
 open -a Simulator
 xcrun simctl bootstatus "$DEV" -b >/dev/null 2>&1
+xcrun simctl terminate "$DEV" com.openpage.browser.ios >/dev/null 2>&1
 xcrun simctl install "$DEV" "$APP" >> build.log 2>&1
 xcrun simctl launch "$DEV" com.openpage.browser.ios >> build.log 2>&1
 echo "ok" > status.txt
