@@ -22,7 +22,7 @@ jobs:
           APP="$PWD/dist/linux-unpacked/open-page-browser"
           shot() {
             name="$1"; shift
-            rm -rf "$HOME/.config/Open Page" "$HOME/.config/open-page-browser"
+            sleep 2; rm -rf "$HOME/.config/Open Page" "$HOME/.config/open-page-browser" || true
             xvfb-run -a -s "-screen 0 1600x1000x24" bash -c '
               "$0" --no-sandbox "$@" >/tmp/app.log 2>&1 & P=$!
               sleep 20
@@ -31,7 +31,7 @@ jobs:
               xdotool windowmove "$W" 0 0 windowsize "$W" 1600 1000 || true
               sleep 6
               import -window root "/tmp/shot.png"
-              kill $P' "$APP" "$@"
+              kill $P; wait $P 2>/dev/null; true' "$APP" "$@"
             cp /tmp/shot.png "shots/$name.png"
           }
           shot 1-start
