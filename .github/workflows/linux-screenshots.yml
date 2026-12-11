@@ -1,0 +1,42 @@
+# Takes store screenshots of the Linux build (Snap Store listing). Run from the Actions tab.
+name: linux-screenshots
+on: workflow_dispatch
+
+jobs:
+  shots:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+      - run: npm run build:preload
+      - run: npx electron-builder --linux dir --x64 --publish never
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool imagemagick fonts-noto-core fonts-noto-color-emoji >/dev/null
+      - name: Capture
+        run: |
+          mkdir -p shots
+          APP="$PWD/dist/linux-unpacked/open-page-browser"
+          shot() {
+            name="$1"; shift
+            rm -rf "$HOME/.config/Open Page" "$HOME/.config/open-page-browser"
+            xvfb-run -a -s "-screen 0 1600x1000x24" bash -c '
+              "$0" --no-sandbox "$@" >/tmp/app.log 2>&1 & P=$!
+              sleep 20
+              W=$(xdotool search --onlyvisible --class "open-page" | head -1 || true)
+              [ -z "$W" ] && W=$(xdotool search --onlyvisible --name "." | head -1)
+              xdotool windowmove "$W" 0 0 windowsize "$W" 1600 1000 || true
+              sleep 6
+              import -window root "/tmp/shot.png"
+              kill $P' "$APP" "$@"
+            cp /tmp/shot.png "shots/$name.png"
+          }
+          shot 1-start
+          shot 2-news https://www.theverge.com
+          shot 3-site https://openpagebrowser.com
+          shot 4-wiki https://en.wikipedia.org/wiki/Web_browser
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-screenshots
+          path: shots/
