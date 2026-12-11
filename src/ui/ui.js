@@ -20,6 +20,7 @@ function applySettings(s) {
   b.style.setProperty('--accent', ac);
   b.style.setProperty('--on-accent', isLight(ac) ? '#16181d' : '#fff');
   applyBrowserColor(s.browserColor, s.browserTint, s.effectiveTheme);
+  applySkin(s.skins && s.skins[s.skin], s.effectiveTheme);
   if (s.effectiveTheme === 'glass') b.classList.add('glass-' + s.glassStyle);
   if (s.effectiveTheme === 'glass' && !s.vibrancy) b.classList.add('no-vibrancy');
   if (!s.showBookmarks) b.classList.add('no-bm');
@@ -229,6 +230,35 @@ function applyBrowserColor(color, tint, theme) {
   }
   const base = FRAME_BASE[theme === 'light' ? 'light' : 'dark'];
   for (const v of FRAME_VARS) b.style.setProperty(v, `color-mix(in srgb, ${c} ${v === '--field' ? Math.round(pct * 0.6) : pct}%, ${base[v]})`);
+}
+
+// Skin: a gradient painted behind the whole frame (tab strip, toolbar, side bar). Bars become see-through
+// washes over it; menus and settings stay solid (tinted) so text keeps its contrast. Private windows keep their purple.
+const SKIN_VARS = ['--bg', '--bar', '--tab', '--tab-hover', '--field', '--line', '--panel', '--card'];
+function applySkin(sk, theme) {
+  const b = document.body, root = document.documentElement;
+  b.classList.remove('skinned'); root.classList.remove('skinned'); root.style.removeProperty('--skin-grad');
+  if (!sk || b.classList.contains('private')) return;
+  for (const v of SKIN_VARS) b.style.removeProperty(v);
+  const [c1, c2, c3] = sk.colors, light = theme === 'light';
+  root.style.setProperty('--skin-grad', `linear-gradient(115deg, ${c1} 0%, ${c2} 55%, ${c3} 100%)`);
+  root.classList.add('skinned'); b.classList.add('skinned');
+  const set = (k, v) => b.style.setProperty(k, v);
+  set('--bg', 'transparent');
+  set('--bar', light ? 'rgba(255,255,255,.38)' : 'rgba(0,0,0,.20)');
+  set('--tab', light ? 'rgba(255,255,255,.30)' : 'rgba(255,255,255,.07)');
+  set('--tab-hover', light ? 'rgba(255,255,255,.50)' : 'rgba(255,255,255,.12)');
+  set('--field', light ? 'rgba(255,255,255,.72)' : 'rgba(0,0,0,.28)');
+  set('--line', light ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.10)');
+  set('--panel', `color-mix(in srgb, ${c2} ${light ? 45 : 32}%, ${light ? '#f4f5f8' : '#14161b'})`);
+  set('--card', `color-mix(in srgb, ${c2} ${light ? 30 : 22}%, ${light ? '#ffffff' : '#1f2229'})`);
+}
+function skinSwatches(s) {
+  const skins = s.skins || {}, cur = skins[s.skin] ? s.skin : 'none';
+  return `<div class="skins">` + Object.entries(skins).map(([id, k]) =>
+    `<button class="skin-opt ${cur === id ? 'on' : ''}" data-set="skin" data-val="${id}" title="${esc(k.name)}">
+      <span class="skin-pv" style="background:linear-gradient(115deg, ${k.colors.join(', ')})"><i style="background:${k.accent}"></i></span>${esc(k.name)}</button>`).join('') +
+    `</div>`;
 }
 
 // A row of palette swatches plus a color wheel. data-pick says what it sets ("accent" or "space:<id>").
@@ -754,19 +784,22 @@ function renderSettings() {
     <h3>Appearance</h3>
     <div class="card">
       <div class="set col"><div class="lbl"><b>Theme</b></div>
-        <div class="themes">${THEMES.map(([v, l]) => `<button class="theme-opt ${s.theme === v ? 'on' : ''}" data-set="theme" data-val="${v}">
+        <div class="themes">${THEMES.map(([v, l]) => `<button class="theme-opt ${s.theme === v && !(s.skins || {})[s.skin] ? 'on' : ''}" data-set="theme" data-val="${v}">
           <div class="pv pv-${v}"></div>${l}</button>`).join('')}</div>
       </div>
-      ${s.theme === 'glass' ? set('Glass style', glassNote,
+      <div class="set col"><div class="lbl"><b>Skins</b><span>Color the whole browser with a gradient. Pick a theme above to go back to plain colors.</span></div>
+        ${skinSwatches(s)}
+      </div>
+      ${s.theme === 'glass' && !(s.skins || {})[s.skin] ? set('Glass style', glassNote,
         seg('glassStyle', [['clear', 'Clear'], ['frosted', 'Frosted'], ['tinted', 'Tinted']], s.glassStyle)) : ''}
       ${set('Tab layout', 'Show tabs across the top, or as a vertical list on the left or right.',
         seg('tabLayout', [['top', 'Top'], ['left', 'Left'], ['right', 'Right']], s.tabLayout || 'top'))}
       ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Vertical tab width', 'Or drag the edge of the tab list with your mouse. Double-click the edge to reset.',
         seg('verticalTabsWidth', [[200, 'Narrow'], [240, 'Medium'], [300, 'Wide']], Number(s.verticalTabsWidth) || 240)) +
         set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
-      ${set('Browser color', 'Color the whole browser — toolbar, tabs, side bar and menus. Pick a color or use the wheel for any color.',
+      ${(s.skins || {})[s.skin] ? '' : set('Browser color', 'Color the whole browser — toolbar, tabs, side bar and menus. Pick a color or use the wheel for any color.',
         `<div class="swatches"><button class="sw none ${!s.browserColor || s.browserColor === 'none' ? 'on' : ''}" data-pick="browser" data-color="none" title="No color" aria-label="No color"></button>${colorPicker('browser', s.browserColor === 'none' ? '' : s.browserColor, 'sw')}</div>`)}
-      ${s.browserColor && s.browserColor !== 'none' ? set('Browser color strength', '',
+      ${!(s.skins || {})[s.skin] && s.browserColor && s.browserColor !== 'none' ? set('Browser color strength', '',
         seg('browserTint', [['soft', 'Soft'], ['medium', 'Medium'], ['strong', 'Strong'], ['bold', 'Bold']], s.browserTint || 'medium')) : ''}
       ${set('Accent color', 'Used for highlights, toggles and the active address bar.',
         `<div class="swatches">${colorPicker('accent', s.accent, 'sw')}</div>`)}

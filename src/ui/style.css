@@ -582,3 +582,17 @@ html.i18n-rtl #panel input.txt[data-text="homepage"], html.i18n-rtl #panel code 
 #tabSearch { margin-left: 2px; flex: none; }
 #tabSearch svg, #sbSearch svg { width: 15px; height: 15px; }
 body.vtabs #tabSearch { display: none; }
+
+/* ============ Skins (Settings → Appearance → Skins) ============ */
+html.skinned, html.skinned body { background: var(--skin-grad); background-attachment: fixed; }
+body.skinned #chrome { backdrop-filter: saturate(1.15); }
+body.skinned .tab.active { box-shadow: 0 1px 0 rgba(255,255,255,.06) inset; }
+body.skinned.vtabs #sidebar { background: var(--bar); }
+body.skinned.has-spaces.vtabs #sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--space) 10%, var(--bar)), var(--bar)); }
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-top: 10px; }
+.skin-opt { padding: 6px; border-radius: 12px; border: 2px solid transparent; text-align: center; color: var(--muted); font-size: 12px; }
+.skin-opt:hover { color: var(--text); }
+.skin-opt.on { border-color: var(--accent); color: var(--text); }
+.skin-pv { display: block; height: 52px; border-radius: 8px; margin-bottom: 6px; position: relative; border: 1px solid var(--line); overflow: hidden; }
+.skin-pv::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px; background: rgba(0,0,0,.14); }
+.skin-pv i { position: absolute; right: 8px; bottom: 8px; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.65); }

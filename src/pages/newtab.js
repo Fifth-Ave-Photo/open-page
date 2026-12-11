@@ -21,6 +21,12 @@
     b.classList.add('glass', p.get('glass') || 'clear');
     if (!/Mac|Win/.test(navigator.platform)) b.classList.add('no-vibrancy');
   }
+  // Skin (Settings → Appearance → Skins): the browser's gradient continues onto the start page.
+  const skin = (p.get('skin') || '').split(',').filter(c => /^#[0-9a-f]{6}$/i.test(c));
+  if (skin.length === 3) {
+    b.classList.add('skin');
+    b.style.setProperty('--bg', `radial-gradient(1100px 650px at 50% -15%, color-mix(in srgb, ${skin[2]} 70%, white 8%) 0%, transparent 65%), linear-gradient(115deg, ${skin[0]} 0%, ${skin[1]} 55%, ${skin[2]} 100%)`);
+  }
   const ac = p.get('accent') || 'amber';
   if (/^#[0-9a-f]{6}$/i.test(ac)) b.style.setProperty('--accent', ac); else b.classList.add('accent-' + ac);
 })();

@@ -23,6 +23,9 @@
   input::placeholder { color: var(--muted); }
   input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
   p { color: var(--muted); margin: 0; font-size: 13px; }
+  body.skin { background-attachment: fixed; }
+  body.skin:not(.light) { --field: rgba(0,0,0,.30); --line: rgba(255,255,255,.14); --muted: rgba(255,255,255,.72); }
+  body.skin.light { --field: rgba(255,255,255,.75); --line: rgba(0,0,0,.10); }
 
   /* ---- Liquid Glass: the page is see-through; the window's blur shows behind it ---- */
   body.glass { --bg: transparent; --text: #fff; --muted: rgba(255,255,255,.7); }

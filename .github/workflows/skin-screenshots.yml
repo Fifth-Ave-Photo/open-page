@@ -1,0 +1,48 @@
+# Screenshots of the browser with a few Skins applied (to check the look). Run from the Actions tab.
+name: skin-screenshots
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+      - run: npm run build:preload
+      - run: npx electron-builder --linux dir --x64 --publish never
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool imagemagick fonts-noto-core >/dev/null
+      - name: Capture
+        run: |
+          mkdir -p shots
+          APP="$PWD/dist/linux-unpacked/open-page-browser"
+          CFG="$HOME/.config/Open Page"
+          shot() {
+            name="$1"; skin="$2"; layout="$3"; shift 3
+            sleep 2; rm -rf "$CFG" || true; mkdir -p "$CFG"
+            printf '{"settings":{"skin":"%s","tabLayout":"%s","accent":"%s"}}' "$skin" "$layout" "$ACCENT" > "$CFG/openpage-data.json"
+            xvfb-run -a -s "-screen 0 1440x900x24" bash -c '
+              "$0" --no-sandbox "$@" >/tmp/app.log 2>&1 & P=$!
+              sleep 18
+              W=$(xdotool search --onlyvisible --name "." | head -1)
+              xdotool windowmove "$W" 0 0 windowsize "$W" 1440 900 || true
+              sleep 5
+              import -window root /tmp/shot.png
+              kill $P; wait $P 2>/dev/null; true' "$APP" "$@"
+            convert /tmp/shot.png -resize 50% "shots/$name.png"
+          }
+          ACCENT='#3ecf8e' shot aurora aurora top
+          ACCENT='#ff8a3d' shot sunset sunset top
+          ACCENT='#ff6fae' shot nebula nebula left
+          ACCENT='#3b7cf5' shot sky sky top
+          ACCENT='#f0566f' shot peach peach left
+          ACCENT='#3ecf8e' shot aurora-site aurora top https://openpagebrowser.com
+          ls -la shots
+      - name: Push to skin-shots branch
+        run: |
+          cd shots && git init -q && git checkout -q -b skin-shots
+          git config user.name github-actions && git config user.email actions@github.com
+          git add . && git commit -q -m "skin screenshots"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" skin-shots

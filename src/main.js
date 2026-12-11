@@ -132,12 +132,14 @@ const applyAcceptLanguage = (ses) => { if (S('language') && S('language') !== 'a
 const engine = () => SEARCH_ENGINES[S('search')] || SEARCH_ENGINES.duckduckgo;
 const searchUrl = (text) => engine().url + encodeURIComponent(text);
 function effectiveTheme() {
+  const sk = activeSkin(); if (sk) return sk.mode;
   const t = S('theme');
   if (t === 'system') return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   return t;
 }
 function newtabUrl() {
   const q = new URLSearchParams({ engine: S('search'), theme: effectiveTheme(), glass: S('glassStyle'), accent: colorHex(S('accent')) });
+  const sk = activeSkin(); if (sk) q.set('skin', sk.colors.join(','));
   return `${NEWTAB_BASE}?${q}`;
 }
 const BLANK_BASE = 'openpage://pages/blank.html';
@@ -181,6 +183,7 @@ function uiSettings() {
     effectiveTheme: effectiveTheme(),
     accentHex: colorHex(S('accent')),
     palette: PALETTE,
+    skins: SKINS,
     vibrancy: effectiveTheme() === 'glass' && (IS_MAC || IS_WIN),
     platform: process.platform
   };
@@ -350,7 +353,7 @@ function applyTheme(state) {
     try { win.setBackgroundMaterial(glass ? 'acrylic' : 'none'); } catch {}
   }
   win.setBackgroundColor(glass && (IS_MAC || IS_WIN) ? '#00000000'
-    : state.isPrivate ? SOLID_BG.private : SOLID_BG[effectiveTheme()] || SOLID_BG.dark);
+    : state.isPrivate ? SOLID_BG.private : (activeSkin() ? activeSkin().colors[0] : SOLID_BG[effectiveTheme()] || SOLID_BG.dark));
   for (const t of state.tabs) tabBackground(t);
   win.webContents.send('settings', uiSettings());
 }
@@ -373,6 +376,25 @@ nativeTheme.on('updated', () => { if (S('theme') === 'system') applyThemeAll(); 
 const PALETTE = { amber: '#f5b942', orange: '#ff8a3d', red: '#ff5d5d', rose: '#ff6b8b', pink: '#ff6fae', purple: '#a07bff', violet: '#c77dff', indigo: '#6c72ff',
   blue: '#4c8dff', sky: '#38bdf8', cyan: '#22d3ee', teal: '#2ec4c4', green: '#3ecf8e', lime: '#a3e635', yellow: '#facc15', gray: '#9aa1ae' };
 const SPACE_COLORS = Object.keys(PALETTE);
+// Skins: ready-made gradient looks for the whole browser (Settings → Appearance → Skins), like Dia's.
+// mode = the light/dark base its text and menus use; colors = gradient stops; accent = matching highlight color.
+const SKINS = {
+  aurora:   { name: 'Aurora',   mode: 'dark',  colors: ['#0b1f2a', '#123d4a', '#1f5b4f'], accent: '#3ecf8e' },
+  ocean:    { name: 'Ocean',    mode: 'dark',  colors: ['#06182e', '#0b3557', '#0e5a78'], accent: '#38bdf8' },
+  midnight: { name: 'Midnight', mode: 'dark',  colors: ['#0b0f24', '#18214f', '#2b2363'], accent: '#7c8cff' },
+  nebula:   { name: 'Nebula',   mode: 'dark',  colors: ['#160b2e', '#3a1460', '#0f3f63'], accent: '#ff6fae' },
+  grape:    { name: 'Grape',    mode: 'dark',  colors: ['#1a0d2b', '#38185a', '#5a2470'], accent: '#c77dff' },
+  sunset:   { name: 'Sunset',   mode: 'dark',  colors: ['#2a0e22', '#5c1e3d', '#9a4232'], accent: '#ff8a3d' },
+  ember:    { name: 'Ember',    mode: 'dark',  colors: ['#1d0b09', '#45170f', '#6e2a12'], accent: '#ff6b4a' },
+  forest:   { name: 'Forest',   mode: 'dark',  colors: ['#0c1a12', '#163526', '#2a4d33'], accent: '#a3e635' },
+  graphite: { name: 'Graphite', mode: 'dark',  colors: ['#141518', '#24262c', '#34373f'], accent: '#d4d8e0' },
+  peach:    { name: 'Peach',    mode: 'light', colors: ['#ffe9d8', '#ffd9cf', '#fbd0dc'], accent: '#f0566f' },
+  sky:      { name: 'Sky',      mode: 'light', colors: ['#dcefff', '#e4e6ff', '#f1e6ff'], accent: '#3b7cf5' },
+  mint:     { name: 'Mint',     mode: 'light', colors: ['#dff8ec', '#d6f2ef', '#e3edff'], accent: '#14a38b' },
+  lemonade: { name: 'Lemonade', mode: 'light', colors: ['#fff6cc', '#ffe9c7', '#ffdcdc'], accent: '#e07a10' },
+  lavender: { name: 'Lavender', mode: 'light', colors: ['#ece4ff', '#f5e6ff', '#ffe6f1'], accent: '#8b5cf6' }
+};
+const activeSkin = () => SKINS[S('skin')] || null;
 const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 /* ---------------- ad blocker: level + per-site allow list ---------------- */
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -490,7 +512,9 @@ ipcMain.handle('op-cosmetics-dom', (e, frameUrl, dom) => {
   } catch { return ''; }
 });
 
-const frameTint = (state) => (state && state.isPrivate) || !S('browserColor') || S('browserColor') === 'none' ? null
+const frameTint = (state) => (state && state.isPrivate) ? null
+  : activeSkin() ? { c: activeSkin().colors[1], p: activeSkin().mode === 'light' ? 55 : 45 }
+  : !S('browserColor') || S('browserColor') === 'none' ? null
   : { c: colorHex(S('browserColor')), p: ({ soft: 8, medium: 16, strong: 28, bold: 42 })[S('browserTint')] || 16 };
 const colorHex = (c) => (isHexColor(c) ? c.toLowerCase() : PALETTE[c] || PALETTE.amber);
 const spacesList = () => store.get().spaces;
@@ -1720,6 +1744,7 @@ ipcMain.handle('getData', () => ({
 
 const ALLOWED = {
   theme: ['dark', 'light', 'glass', 'system'],
+  skin: ['none', ...Object.keys(SKINS)],
   glassStyle: ['clear', 'frosted', 'tinted'],
   accent: Object.keys(PALETTE),
   sidebarTint: ['off', 'soft', 'normal', 'strong'],
@@ -1832,8 +1857,11 @@ ipcMain.handle('setSetting', (e, key, value) => {
   else if (key === 'autoTranslate') { if (!Array.isArray(value)) return false; value = [...new Set(value.map(String).filter(x => /^[a-z]{2,3}$/.test(x)))]; }
   else if (!ALLOWED[key]) return false;
   store.setting(key, value);
+  // A skin brings its own colors; choosing a plain theme turns the skin off.
+  if (key === 'skin' && SKINS[value]) { store.setting('accent', SKINS[value].accent); store.setting('browserColor', 'none'); }
+  if (key === 'theme' || (key === 'browserColor' && value !== 'none')) store.setting('skin', 'none');
 
-  if (['theme', 'glassStyle', 'accent', 'browserColor', 'browserTint'].includes(key) || key === 'search') {
+  if (['theme', 'skin', 'glassStyle', 'accent', 'browserColor', 'browserTint'].includes(key) || key === 'search') {
     if (key !== 'search') applyThemeAll(); else broadcast('settings', uiSettings());
     // refresh any open start pages so they pick up the change
     for (const s of windows.values()) for (const t of s.tabs) if (isNewtab(t.url) && t.view)
