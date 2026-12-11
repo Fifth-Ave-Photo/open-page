@@ -2,6 +2,9 @@
 name: linux-screenshots
 on: workflow_dispatch
 
+permissions:
+  contents: write
+
 jobs:
   shots:
     runs-on: ubuntu-22.04
@@ -40,3 +43,10 @@ jobs:
         with:
           name: linux-screenshots
           path: shots/
+      - name: Push screenshots to the linux-store-shots branch
+        run: |
+          cd shots
+          git init -q && git checkout -q -b linux-store-shots
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add . && git commit -q -m "Linux store screenshots"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" linux-store-shots
