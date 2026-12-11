@@ -1,0 +1,27 @@
+# Builds the Windows installer on a real Windows machine (no Wine). Run from the Actions tab.
+# The installer is pushed in <90 MB pieces to the windows-build branch (GitHub's file size limit is 100 MB).
+name: windows-build
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build:preload
+      - run: npx electron-builder --win nsis --x64 --publish never
+      - name: Push installer pieces to the windows-build branch
+        shell: bash
+        run: |
+          mkdir out && cd dist
+          for f in *.exe; do split -b 80m -d -a 2 "$f" "../out/$f.part"; done
+          cp *.blockmap latest.yml ../out/ 2>/dev/null || true
+          sha256sum *.exe > ../out/SHA256SUMS
+          cd ../out && git init -q && git checkout -q -b windows-build
+          git config user.name github-actions && git config user.email actions@github.com
+          git add . && git commit -q -m "Windows build"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" windows-build
