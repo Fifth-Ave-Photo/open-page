@@ -596,3 +596,19 @@ body.skinned.has-spaces.vtabs #sidebar { background: linear-gradient(180deg, col
 .skin-pv { display: block; height: 52px; border-radius: 8px; margin-bottom: 6px; position: relative; border: 1px solid var(--line); overflow: hidden; }
 .skin-pv::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px; background: rgba(0,0,0,.14); }
 .skin-pv i { position: absolute; right: 8px; bottom: 8px; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.65); }
+
+/* ============ Reader mode button ============ */
+#reader[hidden] { display: none; }
+#reader.on { color: var(--accent); }
+/* ============ Split view ============ */
+#splitRing { position: fixed; pointer-events: none; border-radius: 3px; box-shadow: 0 0 0 2px var(--accent); z-index: 5; }
+#splitRing[hidden], #splitDivider[hidden] { display: none; }
+#splitDivider { position: fixed; cursor: col-resize; z-index: 6; }
+#splitDivider::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px;
+  border-radius: 2px; background: var(--muted); opacity: .55; }
+#splitDivider:hover::after, body.split-dragging #splitDivider::after { background: var(--accent); opacity: 1; }
+body.split-dragging, body.split-dragging * { cursor: col-resize !important; user-select: none; }
+.tab.split .title::before { content: "◧ "; color: var(--accent); }
+.tab.split-right .title::before { content: "◨ "; }
+/* toasts shown while a page covers the window sit up in the toolbar area */
+.toast.top { top: 6px; bottom: auto; z-index: 50; }

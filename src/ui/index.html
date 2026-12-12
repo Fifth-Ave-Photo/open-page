@@ -32,6 +32,8 @@
       <form id="addressForm">
         <span id="lock" title="Connection"></span>
         <input id="address" spellcheck="false" autocomplete="off" placeholder="Search DuckDuckGo or type a URL">
+        <button type="button" id="reader" class="icon small" title="Reader mode" hidden>
+          <svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/></svg></button>
         <button type="button" id="translate" class="icon small" title="Translate this page" hidden>
           <svg viewBox="0 0 24 24"><path d="M3 5h10M8 3v2M5.5 5c.8 3 2.8 5.6 5.5 7M10.5 5c-.9 3.6-3.4 6.6-6.5 8"/><path d="M12.5 21l4-10 4 10M13.9 17.5h5.2"/></svg></button>
         <button type="button" id="star" class="icon small" title="Bookmark this page (Ctrl+D)">
@@ -69,6 +71,8 @@
     <div id="sbResize" title="Drag to resize · double-click to reset"></div>
   </aside>
 
+  <div id="splitRing" hidden></div>
+  <div id="splitDivider" title="Drag to resize · double-click to make both halves equal" hidden></div>
   <div id="findBar" hidden>
     <input id="findInput" placeholder="Find in page">
     <button id="findClose" class="icon small">✕</button>

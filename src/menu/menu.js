@@ -24,7 +24,10 @@ const I = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   bug: '<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 11v8M9 5l1.5 2M15 5l-1.5 2M4 13h4M16 13h4M5 8l3 2M19 8l-3 2M5 18l3-2M19 18l-3-2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
-  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  split: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
+  reader: '<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>',
+  shot: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/>'
 };
 const svg = (k) => `<svg viewBox="0 0 24 24">${I[k] || ''}</svg>`;
 const nav = document.getElementById('nav');
@@ -43,6 +46,9 @@ function render(d) {
        row('openPage', 'dl', 'Downloads', '', 'downloads') + row('openPage', 'ext', 'Extensions', '', 'extensions') +
        row('webStore', 'store', 'Chrome Web Store') + row('clearData', 'trash', 'Clear browsing data…', mod + sh + (d.mac ? '⌫' : 'Del')) +
        '<div class="sep"></div>' +
+       row('splitView', 'split', d.split ? 'Exit split view' : 'Split view') +
+       row('reader', 'reader', 'Reader mode', d.mac ? '⌥⌘R' : 'F9') +
+       row('screenshotMenu', 'shot', 'Take screenshot…', mod + sh + 'S') +
        row('find', 'find', 'Find in page', mod + 'F') + row('print', 'print', 'Print…', mod + 'P') + row('savePage', 'save', 'Save page as…', mod + 'S') +
        `<div class="zoom">${svg('zoom')}<span>Zoom</span><div class="zb"><button data-z="zoomOut" aria-label="Zoom out">−</button><span id="zl">${d.zoom}%</span><button data-z="zoomIn" aria-label="Zoom in">+</button></div></div>` +
        row('devtools', 'dev', 'Developer tools', d.mac ? '⌥⌘I' : 'F12') +

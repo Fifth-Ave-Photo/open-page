@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, shell, dialog, nativeTheme, components, protocol, net } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, shell, dialog, nativeTheme, components, protocol, net, clipboard, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -10,6 +10,8 @@ const updater = require('./updater');
 const i18n = require('./i18n/main');
 const translator = require('./translate');
 const importer = require('./importer');
+const reader = require('./reader');
+const capture = require('./capture');
 const { ElectronChromeExtensions, setSessionPartitionResolver } = require('electron-chrome-extensions');
 const webStore = require('electron-chrome-web-store');
 
@@ -613,6 +615,7 @@ function deleteSpace(id) {
 }
 function moveTabToSpace(state, tab, spaceId, { quiet } = {}) {
   if (state.isPrivate || !spaceById(spaceId) || tab.spaceId === spaceId) return;
+  if (inSplit(state, tab.id)) exitSplit(state);
   const from = tab.spaceId, wasActive = tab.id === state.activeId;
   if (profileOf(from) !== profileOf(spaceId)) detachForProfile(state, tab);
   else if (wasActive && tab.view) { try { state.win.contentView.removeChildView(tab.view); } catch {} }
@@ -877,7 +880,26 @@ function attachView(state, tab, url) {
   // Web pages may not open local files or the browser's own pages.
   wc.on('will-navigate', (e, u) => { if (/^(file|openpage):/.test(u) && !isInternal(tab.url)) e.preventDefault(); });
   wc.on('will-attach-webview', (e) => e.preventDefault());
-  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { tab.blocked = 0; tab.favicon = null; translator.stop(wc); tab.tr = null; tab.pageLang = ''; } });
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { tab.blocked = 0; tab.favicon = null; translator.stop(wc); tab.tr = null; tab.pageLang = ''; tab.reader = false; tab.readerable = false; } });
+  // Reader mode: offer it on pages that look like articles; the overlay reports closing and text-size changes.
+  wc.on('did-finish-load', () => {
+    if (!/^https?:/.test(tab.url || '')) return;
+    reader.readerable(wc).then((ok) => { tab.readerable = ok; if (state.activeId === tab.id) sync(state); });
+  });
+  wc.on('console-message', (e, _level, message) => {
+    const r = reader.parseMessage((e && e.message) || message);
+    if (!r) return;
+    if (r.size) store.setting('readerFontSize', r.size);
+    if (r.font) store.setting('readerFont', r.font);
+    if (r.closed) { tab.reader = false; sync(state); }
+  });
+  // Split view: clicking into the other half makes that tab the active one.
+  wc.on('focus', () => {
+    if (state.activeId === tab.id || !inSplit(state, tab.id) || !inSplit(state, state.activeId)) return;
+    state.activeId = tab.id; tab.lastActive = Date.now();
+    if (tabUsesExtensions(state, tab)) extensions.selectTab(wc);
+    layout(state); sync(state);
+  });
   // Translation: learn the page's language; keep translating in this tab (or for a language set to "always").
   wc.on('did-finish-load', async () => {
     if (!/^https?:/.test(tab.url || '')) return;
@@ -960,7 +982,7 @@ function cleanUpGoogleHome(wc) {
 
 // Memory Saver: unload a background tab's page; it reloads when you click the tab.
 function sleepTab(state, tab) {
-  if (tab.sleeping || !tab.view || tab.id === state.activeId) return;
+  if (tab.sleeping || !tab.view || tab.id === state.activeId || inSplit(state, tab.id)) return;
   const wc = tab.view.webContents;
   try { state.win.contentView.removeChildView(tab.view); } catch {}
   wcIndex.delete(tab.wcId);
@@ -979,6 +1001,104 @@ setInterval(() => {
 const pinnedCount = (state) => state.tabs.filter(t => t.pinned).length;
 function activeTab(state) { return state.tabs.find(t => t.id === state.activeId); }
 
+/* ---------------- split view ---------------- */
+// state.split = { left, right, ratio } — two tabs shown side by side. Clicking either tab (or into either page)
+// makes it the active one; the pair stays together until you exit split view or close one of them.
+const inSplit = (state, id) => !!state.split && (state.split.left === id || state.split.right === id);
+function splitPairFor(state, tab) {
+  if (!tab || !inSplit(state, tab.id)) return tab ? [tab] : [];
+  const l = state.tabs.find(t => t.id === state.split.left), r = state.tabs.find(t => t.id === state.split.right);
+  return l && r ? [l, r] : [tab];
+}
+function openSplit(state, otherId) {
+  const a = activeTab(state);
+  if (!a || pageKindOf(a.url) || state.htmlFullscreen) return;
+  if (state.split) exitSplit(state);
+  let b = otherId != null ? state.tabs.find(t => t.id === otherId) : null;
+  const fresh = !b;
+  if (fresh) b = createTab(state, undefined, { background: true, index: state.tabs.indexOf(a) + 1, spaceId: a.spaceId });
+  if (!b || b === a || pageKindOf(b.url)) return;
+  if (b.sleeping || !b.view) attachView(state, b, b.url);
+  state.split = { left: a.id, right: b.id, ratio: 0.5 };
+  state.win.contentView.addChildView(b.view);
+  state.win.contentView.addChildView(a.view);
+  if (fresh) { activateTab(state, b.id); state.win.webContents.send('focus', 'address'); }
+  else { layout(state); sync(state); }
+}
+function exitSplit(state) {
+  const sp = state.split;
+  if (!sp) return;
+  state.split = null;
+  for (const id of [sp.left, sp.right]) {
+    const t = state.tabs.find(x => x.id === id);
+    if (t && t.view && id !== state.activeId) try { state.win.contentView.removeChildView(t.view); } catch {}
+  }
+  layout(state); sync(state);
+}
+function swapSplit(state) {
+  if (!state.split) return;
+  const { left, right } = state.split;
+  Object.assign(state.split, { left: right, right: left, ratio: 1 - state.split.ratio });
+  layout(state); sync(state);
+}
+
+/* ---------------- reader mode ---------------- */
+function uiToast(state, msg) { if (!state.win.isDestroyed()) state.win.webContents.send('toast', msg); }
+async function toggleReader(state, tab) {
+  if (!tab || !tab.view || !/^https?:/.test(tab.url || '')) return;
+  const theme = effectiveTheme() === 'light' ? 'light' : 'dark';
+  const r = await reader.toggle(tab.view.webContents, {
+    colors: reader.colorsFor({ theme, accent: colorHex(S('accent')), skin: state.isPrivate ? null : activeSkin() }),
+    size: Number(S('readerFontSize')) || 20, font: S('readerFont') === 'sans' ? 'sans' : 'serif'
+  });
+  if (r && r.opened) tab.reader = true;
+  else if (r && r.closed) tab.reader = false;
+  else uiToast(state, 'Reader mode isn’t available on this page');
+  sync(state);
+}
+
+/* ---------------- screenshots ---------------- */
+function screenshotMenu(state) {
+  Menu.buildFromTemplate([
+    { label: 'Capture Visible Area', click: () => takeScreenshot(state, 'visible') },
+    { label: 'Capture Selected Area', click: () => takeScreenshot(state, 'region') },
+    { label: 'Capture Full Page', click: () => takeScreenshot(state, 'full') }
+  ]).popup({ window: state.win });
+}
+async function takeScreenshot(state, mode) {
+  const t = activeTab(state);
+  if (!t || !t.view || pageKindOf(t.url)) return;
+  const wc = t.view.webContents;
+  let img = null, cut = false;
+  try {
+    if (mode === 'region') { wc.focus(); img = await capture.region(wc, 'Drag to select an area · Esc to cancel'); if (!img) return; }
+    else if (mode === 'full') ({ image: img, cut } = await capture.fullPage(wc, nativeImage));
+    else img = await capture.visible(wc);
+  } catch {
+    try { img = await capture.visible(wc); } catch {}
+  }
+  if (!img || img.isEmpty()) return uiToast(state, 'Couldn’t take a screenshot of this page');
+  clipboard.writeImage(img);
+  const { width, height } = img.getSize();
+  const r = await dialog.showMessageBox(state.win, {
+    type: 'none', icon: width >= height ? img.resize({ width: 128 }) : img.resize({ height: 128 }),
+    message: 'Screenshot copied to the clipboard',
+    detail: `${width} × ${height}${cut ? ' — this page is very long, so it was cut off at 16,000 pixels' : ''}. Paste it anywhere, or save it as a file.`,
+    buttons: ['Save as PNG…', 'Save as JPG…', 'Done'], defaultId: 0, cancelId: 2
+  });
+  if (r.response === 2) return;
+  const jpg = r.response === 1;
+  const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
+  const name = `Screenshot ${stamp} ${hostOf(t.url) || 'page'}`.replace(/[\\/:*?"<>|]+/g, ' ');
+  const s = await dialog.showSaveDialog(state.win, {
+    defaultPath: path.join(S('downloadDir') || app.getPath('downloads'), name + (jpg ? '.jpg' : '.png')),
+    filters: [jpg ? { name: 'JPEG image', extensions: ['jpg', 'jpeg'] } : { name: 'PNG image', extensions: ['png'] }]
+  });
+  if (s.canceled || !s.filePath) return;
+  try { fs.writeFileSync(s.filePath, jpg ? img.toJPEG(90) : img.toPNG()); uiToast(state, 'Screenshot saved'); }
+  catch { uiToast(state, 'Couldn’t save the screenshot there'); }
+}
+
 function activateTab(state, id) {
   const next = state.tabs.find(t => t.id === id);
   if (!next) return;
@@ -986,11 +1106,16 @@ function activateTab(state, id) {
   // With side tabs, Settings / History / Bookmarks etc. aren't kept in the tab list: leaving one closes it.
   if (prev && prev !== next && verticalTabs() && pageKindOf(prev.url)) setImmediate(() => { if (state.tabs.includes(prev) && prev.id !== state.activeId) closeTab(state, prev.id); });
   if (!state.isPrivate && next.spaceId !== state.spaceId) state.spaceId = next.spaceId;
-  if (prev && prev !== next) { prev.lastActive = Date.now(); if (prev.view) state.win.contentView.removeChildView(prev.view); }
+  // Split view: a tab in a split pair brings its partner on screen with it; any other tab shows alone.
+  const shown = prev ? splitPairFor(state, prev) : [];
+  const nextShown = splitPairFor(state, next);
+  if (prev && prev !== next) prev.lastActive = Date.now();
+  for (const x of shown) if (!nextShown.includes(x) && x.view) state.win.contentView.removeChildView(x.view);
   if (state.htmlFullscreen && prev && prev !== next) exitHtmlFullscreen(state);
-  if (next.sleeping) attachView(state, next, next.url);
+  for (const x of nextShown) if (x.sleeping || !x.view) attachView(state, x, x.url);
   next.lastActive = Date.now();
   state.activeId = id;
+  for (const x of nextShown) if (x !== next) state.win.contentView.addChildView(x.view);
   state.win.contentView.addChildView(next.view);
   if (tabUsesExtensions(state, next)) extensions.selectTab(next.view.webContents);
   hideSuggest(state);
@@ -1009,6 +1134,12 @@ function closeTab(state, id) {
   const i = state.tabs.findIndex(t => t.id === id);
   if (i < 0) return;
   const [tab] = state.tabs.splice(i, 1);
+  if (inSplit(state, id)) {   // closing one half of a split: the other becomes a normal tab
+    const pid = state.split.left === id ? state.split.right : state.split.left;
+    state.split = null;
+    const p = state.tabs.find(t => t.id === pid);
+    if (p && p.view && state.activeId === id) try { state.win.contentView.removeChildView(p.view); } catch {}
+  }
   if (!state.isPrivate && !isInternal(tab.url)) pushClosed(tab);
   if (tab.view) {
     state.win.contentView.removeChildView(tab.view);
@@ -1023,7 +1154,7 @@ function closeTab(state, id) {
     if (!list.length) return createTab(state, undefined, { spaceId: state.spaceId });
     const after = state.tabs.slice(i).find(t => list.includes(t));
     activateTab(state, (after || list[list.length - 1]).id);
-  } else sync(state);
+  } else { layout(state); sync(state); }
 }
 
 // `to` is a position among the tabs you can see (the current space), not counting the tab being moved.
@@ -1066,6 +1197,10 @@ function tabMenu(state, id) {
     { type: 'separator' },
     { label: 'Reload', click: () => wc.reload() },
     { label: 'Duplicate', click: () => createTab(state, tab.url, { index: i + 1 }) },
+    ...(inSplit(state, tab.id) ? [{ label: 'Swap Split Sides', click: () => swapSplit(state) }, { label: 'Exit Split View', click: () => exitSplit(state) }]
+      : pageKindOf(tab.url) || pageKindOf(activeTab(state)?.url) ? []
+      : tab.id === state.activeId ? [{ label: 'Split View with New Tab', click: () => openSplit(state) }]
+      : [{ label: 'Open in Split View', click: () => openSplit(state, tab.id) }]),
     { label: tab.pinned ? 'Unpin Tab' : 'Pin Tab', click: () => setPinned(state, tab, !tab.pinned) },
     ...(spaceTabs(state).filter(t => t.pinned).length > 1 || (tab.pinned && spaceTabs(state).some(t => t.pinned && t !== tab))
       ? [{ label: 'Unpin All Tabs', click: () => unpinAll(state) }] : []),
@@ -1148,9 +1283,21 @@ function layout(state) {
   const side = state.htmlFullscreen ? 0 : sidebarWidth();
   const x = tabLayout() === 'left' ? side : 0;
   const pw = panelWidth(state, w - side);
-  t.view.setBounds({ x, y: top, width: Math.max(0, w - side - pw), height: Math.max(0, h - top) });
+  const W = Math.max(0, w - side - pw), H = Math.max(0, h - top);
   const kind = pageKindOf(t.url);
-  t.view.setVisible(!kind);
+  const pair = !state.htmlFullscreen && !kind && inSplit(state, t.id) ? splitPairFor(state, t) : null;
+  if (pair && pair.length === 2 && pair.every(p => p.view && !pageKindOf(p.url))) {
+    const GAP = 8, lw = Math.round((W - GAP) * state.split.ratio);
+    pair[0].view.setBounds({ x, y: top, width: lw, height: H });
+    pair[1].view.setBounds({ x: x + lw + GAP, y: top, width: Math.max(0, W - lw - GAP), height: H });
+    pair[0].view.setVisible(true); pair[1].view.setVisible(true);
+    if (!state.win.webContents.isDestroyed()) state.win.webContents.send('split', { x, top, width: W, height: H, lw, gap: GAP, active: t.id === pair[0].id ? 0 : 1 });
+  } else {
+    t.view.setBounds({ x, y: top, width: W, height: H });
+    t.view.setVisible(!kind);
+    if (state.split && inSplit(state, t.id)) for (const p of splitPairFor(state, t)) if (p !== t && p.view) p.view.setVisible(false);
+    if (!state.win.webContents.isDestroyed()) state.win.webContents.send('split', null);
+  }
   if (!state.win.webContents.isDestroyed()) { state.win.webContents.send('panelWidth', kind ? 0 : pw); state.win.webContents.send('pageTab', kind); }
   if (state.drawerOpen && state.drawer) { state.drawer.setBounds(drawerBounds(state)); state.win.contentView.addChildView(state.drawer); }
 }
@@ -1175,6 +1322,8 @@ function sync(state) {
     canGoBack: !!(nav && nav.canGoBack()),
     canGoForward: !!(nav && nav.canGoForward()),
     bookmarked: !!(t && store.isBookmarked(t.url)),
+    reader: t && /^https?:/.test(t.url || '') ? { available: !!(t.readerable || t.reader), on: !!t.reader } : null,
+    split: state.split && t && inSplit(state, t.id) ? { ...state.split } : null,
     translate: t && /^https?:/.test(t.url || '') ? { show: !!(t.tr && t.tr.lang) || (S('offerTranslate') !== false && !!t.pageLang && t.pageLang !== baseLang(translateTarget())), on: !!(t.tr && t.tr.lang && !t.tr.busy), busy: !!(t.tr && t.tr.busy), lang: t.tr && t.tr.lang, page: t.pageLang || (t.tr && t.tr.from) || '' } : null,
     bookmarks: store.get().bookmarks,
     canReopen: closedTabs.length > 0,
@@ -1186,7 +1335,8 @@ function sync(state) {
     folders: state.isPrivate ? [] : foldersList().filter(f => !blocksOn() || f.spaceId === state.spaceId),
     tabs: spaceTabs(state).map(x => ({
       id: x.id, title: PAGE_KINDS[pageKindOf(x.url)] ? i18n.t(PAGE_KINDS[pageKindOf(x.url)]) : x.title, url: pageKindOf(x.url) ? 'openpage://' + pageKindOf(x.url) : displayUrl(x.url), page: pageKindOf(x.url), isError: x.url.startsWith(ERROR_PAGE + '?') || x.url.startsWith(WARNING_PAGE + '?'), loading: x.loading,
-      favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping, page: !!pageKindOf(x.url), folderId: x.folderId || null
+      favicon: x.favicon, blocked: x.blocked, pinned: x.pinned, muted: x.muted, audible: x.audible, sleeping: x.sleeping, page: !!pageKindOf(x.url), folderId: x.folderId || null,
+      split: state.split ? (x.id === state.split.left ? 'left' : x.id === state.split.right ? 'right' : null) : null
     }))
   });
   if (t) state.win.setTitle(`${t.title} — Open Page${state.isPrivate ? ' (Private)' : ''}`);
@@ -1428,6 +1578,13 @@ function run(state, action, arg) {
     case 'toggleAdblock': store.setting('adblock', !S('adblock')); syncAll(); broadcast('settings', uiSettings()); return wc?.reload();
     case 'shieldMenu': return shieldMenu(state);
     case 'tabSearch': return openTabSearch(state);
+    case 'splitView': return state.split && t && inSplit(state, t.id) ? exitSplit(state) : openSplit(state, arg);
+    case 'exitSplit': return exitSplit(state);
+    case 'swapSplit': return swapSplit(state);
+    case 'splitRatio': if (state.split) { state.split.ratio = Math.max(0.2, Math.min(0.8, Number(arg) || 0.5)); layout(state); } return;
+    case 'reader': return toggleReader(state, t);
+    case 'screenshotMenu': return screenshotMenu(state);
+    case 'screenshot': return takeScreenshot(state, arg || 'visible');
     case 'translateMenu': return translateMenu(state);
     case 'translatePage': { const t = activeTab(state); return t && translateTab(state, t, arg || translateTarget()); }
     case 'showOriginal': { const t = activeTab(state); return t && showOriginalTab(state, t); }
@@ -1558,8 +1715,11 @@ function handleShortcut(state, e, input) {
   const k = (input.key || '').toLowerCase();
   let action = null, arg;
   // ⇧ combos Open Page doesn't define itself (e.g. Bitwarden ⇧⌘L) go to extensions before the plain ⌘L / ⌘Y handlers below.
-  if (input.shift && !input.alt && !['a', 'n', 't', 'b', 'e', 'r', 'j', 'delete', 'backspace', 'tab', 'arrowleft', 'arrowright'].includes(k) && runExtShortcut(state, input)) { e.preventDefault(); return; }
-  if (mod && input.shift && k === 'a') action = 'tabSearch';
+  if (input.shift && !input.alt && !['a', 'n', 't', 'b', 'e', 'r', 'j', 's', 'delete', 'backspace', 'tab', 'arrowleft', 'arrowright'].includes(k) && runExtShortcut(state, input)) { e.preventDefault(); return; }
+  if (mod && input.alt && input.code === 'KeyR') action = 'reader';           // Reader mode: ⌥⌘R / Ctrl+Alt+R (or F9)
+  else if (k === 'f9' && !IS_MAC) action = 'reader';
+  else if (mod && input.shift && k === 's') action = 'screenshotMenu';      // Screenshot: ⇧⌘S / Ctrl+Shift+S
+  else if (mod && input.shift && k === 'a') action = 'tabSearch';
   else if (mod && input.shift && k === 'n') action = 'newPrivateWindow';
   else if (mod && input.shift && k === 't') action = 'reopenClosed';
   else if (mod && input.shift && k === 'b') action = 'toggleBookmarksBar';
@@ -1638,7 +1798,8 @@ function openDrawer(state) {
   state.win.contentView.addChildView(v);           // on top
   v.setVisible(true);
   state.drawerOpen = true;
-  const data = { theme: themeClass(), accent: colorHex(S('accent')), tint: frameTint(state), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate };
+  const data = { theme: themeClass(), accent: colorHex(S('accent')), tint: frameTint(state), version: app.getVersion(), update: updater.get(), zoom: zoomPct(state), mac: IS_MAC, private: state.isPrivate,
+    split: !!(state.split && inSplit(state, state.activeId)) };
   // give the compositor a frame to show the (still transparent) layer before the slide starts
   const send = () => setTimeout(() => { if (state.drawerOpen) { v.webContents.send('drawer-open', data); v.webContents.focus(); } }, 16);
   if (v.webContents.isLoading()) v.webContents.once('did-finish-load', send); else send();

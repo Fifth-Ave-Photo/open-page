@@ -59,7 +59,7 @@ const SPEAKER_OFF = '<svg viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9H5z"/><
 function tabHTML(t, vertical, row) {
   const showTitle = !t.pinned || row;
   return `
-    <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned && !row ? 'pinned' : ''} ${row ? 'in-folder' : ''} ${t.sleeping ? 'sleeping' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}" draggable="${vertical ? 'false' : 'true'}">
+    <div class="tab ${t.id === state.activeId ? 'active' : ''} ${t.pinned && !row ? 'pinned' : ''} ${row ? 'in-folder' : ''} ${t.sleeping ? 'sleeping' : ''} ${t.split ? 'split split-' + t.split : ''}" data-id="${t.id}" title="${esc(t.title)}${t.sleeping ? ' (sleeping)' : ''}${t.split ? ' — in split view' : ''}" draggable="${vertical ? 'false' : 'true'}">
       ${t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}" draggable="false">` : '<span class="ph"></span>'}
       ${showTitle ? `<span class="title" ${t.title ? 'translate="no"' : ''}>${esc(t.title || 'New Tab')}</span>` : ''}
       ${t.audible || t.muted ? `<button class="audio" data-mute="${t.id}" draggable="false" title="${t.muted ? 'Unmute tab' : 'Mute tab'}" aria-label="${t.muted ? 'Unmute tab' : 'Mute tab'}">${t.muted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
@@ -119,6 +119,10 @@ function renderToolbar() {
   const lock = $('#lock');
   lock.className = !t?.url || t.isError || t.page ? '' : t.url.startsWith('https:') ? 'secure' : 'insecure';
   lock.title = !t?.url || t.page ? '' : t.url.startsWith('https:') ? 'Secure connection' : 'Not secure';
+  const rd = state.reader, rb = $('#reader');
+  rb.hidden = !(rd && rd.available);
+  rb.classList.toggle('on', !!(rd && rd.on));
+  rb.title = rd && rd.on ? 'Close reader mode' : 'Reader mode — show just the article';
   const tr = state.translate, trb = $('#translate');
   trb.hidden = !(tr && tr.show);
   trb.classList.toggle('on', !!(tr && tr.on));
@@ -508,6 +512,32 @@ $('#reload').onclick = () => api.send(active()?.loading ? 'stop' : 'reload');
 $('#home').onclick = () => { closeOverlays(); api.send('home'); };
 $('#star').onclick = () => api.send('toggleBookmark');
 $('#translate').onclick = () => { closeOverlays(); api.send('translateMenu'); };
+$('#reader').onclick = () => { closeOverlays(); api.send('reader'); };
+
+// Split view: an accent ring around the active half, and a draggable divider between the two halves.
+let splitBox = null;
+api.on('split', (d) => {
+  splitBox = d;
+  const ring = $('#splitRing'), div = $('#splitDivider');
+  ring.hidden = div.hidden = !d;
+  if (!d) return;
+  const ax = d.active === 0 ? d.x : d.x + d.lw + d.gap, aw = d.active === 0 ? d.lw : d.width - d.lw - d.gap;
+  Object.assign(ring.style, { left: ax + 'px', top: d.top + 'px', width: aw + 'px', height: d.height + 'px' });
+  Object.assign(div.style, { left: d.x + d.lw + 'px', top: d.top + 'px', width: d.gap + 'px', height: d.height + 'px' });
+});
+$('#splitDivider').addEventListener('mousedown', (e) => {
+  if (!splitBox || e.button !== 0) return;
+  e.preventDefault();
+  let raf = 0;
+  const move = (ev) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; api.send('splitRatio', (ev.clientX - splitBox.x - splitBox.gap / 2) / Math.max(1, splitBox.width - splitBox.gap)); });
+  };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); document.body.classList.remove('split-dragging'); };
+  document.body.classList.add('split-dragging');
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+});
+$('#splitDivider').addEventListener('dblclick', () => api.send('splitRatio', 0.5));
 $('#shield').onclick = () => api.send('shieldMenu');
 $('#dlBtn').onclick = () => togglePanel('downloads');
 $('#menuBtn').onclick = () => {
@@ -1099,8 +1129,9 @@ api.on('update', (u) => {
   if (panelKind === 'about') renderAbout();
 });
 
-function toast(msg) {
-  const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: msg });
+api.on('toast', (msg) => toast(msg, true));
+function toast(msg, top) {
+  const t = Object.assign(document.createElement('div'), { className: top ? 'toast top' : 'toast', textContent: msg });
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 1800);
 }

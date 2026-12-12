@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('openPage', {
   importFile: () => ipcRenderer.invoke('importFile'),
   sendReport: (r) => ipcRenderer.invoke('sendReport', r),
   on: (channel, cb) => {
-    if (!['tabs', 'downloads', 'focus', 'settings', 'update', 'extensions', 'panelWidth', 'pageTab', 'extAction'].includes(channel)) return;
+    if (!['tabs', 'downloads', 'focus', 'settings', 'update', 'extensions', 'panelWidth', 'pageTab', 'extAction', 'split', 'toast'].includes(channel)) return;
     ipcRenderer.on(channel, (_, payload) => cb(payload));
   }
 });

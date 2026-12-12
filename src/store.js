@@ -20,6 +20,8 @@ const DEFAULTS = {
     // appearance
     theme: 'dark',            // dark | light | glass | system
     skin: 'none',             // none | a skin id from SKINS in main.js (gradient look; overrides theme while on)
+    readerFontSize: 20,       // reader mode text size (px) and font (serif | sans)
+    readerFont: 'serif',
     glassStyle: 'clear',      // clear | frosted | tinted   (Liquid Glass only)
     accent: 'amber',          // a palette name (amber, blue, …) or any #rrggbb
     adblockLevel: 'standard', // standard (ads + trackers) | strict (also cookie banners & annoyances)

@@ -1,0 +1,48 @@
+# Runs the Linux build and exercises split view, reader mode and screenshots; pushes screen captures to the feature-shots branch.
+name: feature-test
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build:preload
+      - run: npx electron-builder --linux dir --x64 --publish never
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool imagemagick xclip fonts-noto-core >/dev/null
+      - name: Exercise features
+        run: |
+          mkdir -p shots
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1440x900x24 >/dev/null 2>&1 &
+          sleep 2
+          APP="$PWD/dist/linux-unpacked/open-page-browser"
+          "$APP" --no-sandbox --remote-debugging-port=9222 "https://en.wikipedia.org/wiki/Photography" >/tmp/app.log 2>&1 &
+          sleep 20
+          W=$(xdotool search --onlyvisible --name "Open Page" | head -1); xdotool windowmove "$W" 0 0 windowsize "$W" 1440 900; sleep 3
+          snap() { import -window root "shots/$1.png"; }
+          snap 0-start
+          node .github/scripts/feature-test.mjs split; snap 1-split
+          node .github/scripts/feature-test.mjs ratio; snap 2-split-ratio
+          # click into the left page: it should become the active half
+          xdotool mousemove 300 500 click 1; sleep 1.5; snap 3-split-focus-left
+          node .github/scripts/feature-test.mjs exitsplit; snap 4-split-exited
+          node .github/scripts/feature-test.mjs reader; snap 5-reader
+          node .github/scripts/feature-test.mjs readeroff; snap 6-reader-off
+          node .github/scripts/feature-test.mjs shot full; snap 7-shot-dialog
+          xclip -selection clipboard -t image/png -o > shots/8-clipboard-fullpage.png 2>/dev/null || echo "no clipboard image"
+          identify shots/8-clipboard-fullpage.png || true
+          xdotool key Escape; sleep 1
+          tail -30 /tmp/app.log
+      - name: Push shots
+        if: always()
+        run: |
+          cd shots && for f in *.png; do [ "$(stat -c%s "$f")" -gt 2000000 ] && convert "$f" -resize 1200x\> "$f"; done
+          git init -q && git checkout -q -b feature-shots
+          git config user.name github-actions && git config user.email actions@github.com
+          git add . && git commit -q -m shots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" feature-shots
