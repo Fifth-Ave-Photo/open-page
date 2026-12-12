@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, shell, dialog, nativeTheme, components, protocol, net, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, shell, dialog, nativeTheme, components, protocol, net, clipboard, nativeImage, ClipboardItem } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -1078,7 +1078,10 @@ async function takeScreenshot(state, mode) {
     try { img = await capture.visible(wc); } catch {}
   }
   if (!img || img.isEmpty()) return uiToast(state, 'Couldn’t take a screenshot of this page');
-  clipboard.writeImage(img);
+  try {   // Electron 45 replaced clipboard.writeImage with the async, W3C-style clipboard.write()
+    if (typeof clipboard.writeImage === 'function') clipboard.writeImage(img);
+    else await clipboard.write([new ClipboardItem({ 'image/png': new Blob([img.toPNG()], { type: 'image/png' }) })]);
+  } catch {}
   const { width, height } = img.getSize();
   const r = await dialog.showMessageBox(state.win, {
     type: 'none', icon: width >= height ? img.resize({ width: 128 }) : img.resize({ height: 128 }),
