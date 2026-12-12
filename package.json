@@ -1,7 +1,7 @@
 {
   "name": "open-page-browser",
   "productName": "Open Page",
-  "version": "2.0.21",
+  "version": "2.0.22",
   "description": "A fast, private Chromium browser with built-in ad and tracker blocking.",
   "author": {
     "name": "Fifth Avenue Photographic LLC",

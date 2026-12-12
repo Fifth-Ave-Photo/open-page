@@ -1,11 +1,12 @@
 # Open Page
 
 A fast, private Chromium-based desktop browser for Mac, Windows and Linux, built with Electron.
-**Latest version: 2.0.21** · Download at [openpagebrowser.com](https://openpagebrowser.com)
+**Latest version: 2.0.22** · Download at [openpagebrowser.com](https://openpagebrowser.com)
 
 ![Open Page](marketing/producthunt/Open%20Page%20PH%201-open-page.png)
 
 ## What's new in 2.0
+- **Security (2.0.22):** patched the extension-unpacking library, the Linux AppImage launcher (CVE-2026-54672) and the update checker's network library.
 - **Skins:** 14 gradient looks for the whole browser — Aurora, Ocean, Midnight, Nebula, Grape, Sunset, Ember, Forest, Graphite, Peach, Sky, Mint, Lemonade and Lavender — in Settings → Appearance (2.0.21).
 - **Blocks:** separate sets of tabs, pinned sites and folders (for example Work and Personal), each with its own name and color. Blocks can be turned off entirely in Settings (2.0.16).
 - **Tabs on top or down the side**, tab folders, pinned tabs, and **Unpin All Tabs** in the tab right-click menu (2.0.20).
