@@ -1,0 +1,8 @@
+version: 2.0.23
+files:
+  - url: OpenPage-2.0.23-Setup.exe
+    sha512: BwG3HHHZWH525x+dXjmxcLd63lE3M2gbblAcK9BWxziHiCFAh5/y7n0lDTP0zHOeuCB8GdmiZE6ymZcYYinkLg==
+    size: 131385888
+path: OpenPage-2.0.23-Setup.exe
+sha512: BwG3HHHZWH525x+dXjmxcLd63lE3M2gbblAcK9BWxziHiCFAh5/y7n0lDTP0zHOeuCB8GdmiZE6ymZcYYinkLg==
+releaseDate: '2026-12-12T11:56:01.372Z'
