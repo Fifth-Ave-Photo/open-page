@@ -34,7 +34,14 @@ async function hardenWithFuses(ctx) {
 async function restoreOriginalWinExe(ctx) {
   const os = require('os'), { execFileSync } = require('child_process');
   const ver = require(path.join(ctx.packager.info.projectDir, 'node_modules', 'electron', 'package.json')).version;
-  const zip = path.join(process.env.ELECTRON_CACHE || path.join(os.homedir(), process.platform === 'win32' ? 'AppData/Local/electron/Cache' : process.platform === 'darwin' ? 'Library/Caches/electron' : '.cache/electron'), `electron-v${ver}-win32-${ctx.arch === 1 ? 'x64' : ctx.arch === 3 ? 'arm64' : 'ia32'}.zip`);
+  let zip = path.join(process.env.ELECTRON_CACHE || path.join(os.homedir(), process.platform === 'win32' ? 'AppData/Local/electron/Cache' : process.platform === 'darwin' ? 'Library/Caches/electron' : '.cache/electron'), `electron-v${ver}-win32-${ctx.arch === 1 ? 'x64' : ctx.arch === 3 ? 'arm64' : 'ia32'}.zip`);
+  // electron-builder 26 keeps downloads in a hashed sub-folder of the cache; look there too.
+  if (!fs.existsSync(zip)) {
+    const dir = path.dirname(zip), name = path.basename(zip);
+    const hit = fs.existsSync(dir) && fs.readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory()).map((d) => path.join(dir, d.name, name)).find((f) => fs.existsSync(f));
+    if (hit) zip = hit;
+  }
   if (!fs.existsSync(zip)) throw new Error('castLabs Electron zip not found: ' + zip);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'opexe-'));
   execFileSync(require('7zip-bin').path7za, ['e', '-y', `-o${tmp}`, zip, 'electron.exe'], { stdio: 'ignore' });
