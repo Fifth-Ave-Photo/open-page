@@ -29,7 +29,7 @@ jobs:
           node .github/scripts/feature-test.mjs split; snap 1-split
           node .github/scripts/feature-test.mjs ratio; snap 2-split-ratio
           # click into the left page: it should become the active half
-          xdotool mousemove 300 500 click 1; sleep 1.5; snap 3-split-focus-left
+          xdotool mousemove 620 150 click 1; sleep 1.5; snap 3-split-focus-left
           node .github/scripts/feature-test.mjs exitsplit; snap 4-split-exited
           node .github/scripts/feature-test.mjs reader; snap 5-reader
           node .github/scripts/feature-test.mjs readeroff; snap 6-reader-off

@@ -36,7 +36,7 @@ function overlay(o) {
   const mins = Math.max(1, Math.round(words / 230));
   const c = o.colors;
   const host = document.createElement('div');
-  host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;display:block;';
+  host.style.cssText = 'all:initial;position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;z-index:2147483647;display:block;';
   const root = host.attachShadow({ mode: 'closed' });
   const esc = (s) => String(s || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   root.innerHTML = `<style>
@@ -101,6 +101,8 @@ function overlay(o) {
   });
   window.addEventListener('keydown', onKey, true);
   document.documentElement.appendChild(host);
+  // Go into the browser's top layer so the article sits above the page's own pop-ups and dialogs.
+  try { host.popover = 'manual'; host.showPopover(); } catch {}
   root.querySelector('.wrap').focus?.();
   window.__opReader = { close };
   return { opened: true };
