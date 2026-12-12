@@ -37,6 +37,12 @@ jobs:
           xclip -selection clipboard -t image/png -o > shots/8-clipboard-fullpage.png 2>/dev/null || echo "no clipboard image"
           identify shots/8-clipboard-fullpage.png || true
           xdotool key Escape; sleep 1
+          node .github/scripts/feature-test.mjs region; sleep 1.5; snap 9-region-overlay
+          xdotool mousemove 300 300 mousedown 1; sleep .3; xdotool mousemove 500 400; sleep .3; xdotool mousemove 700 500; sleep .3; xdotool mouseup 1; sleep 3
+          snap 10-region-dialog
+          xclip -selection clipboard -t image/png -o > shots/11-clipboard-region.png 2>/dev/null || echo "no region image"
+          identify shots/11-clipboard-region.png || true
+          xdotool key Escape; sleep 1
           tail -30 /tmp/app.log
       - name: Push shots
         if: always()

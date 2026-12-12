@@ -51,3 +51,4 @@ if (step === 'reader') {
 }
 if (step === 'readeroff') { await send('reader'); await sleep(1500); console.log('reader on:', await q("document.querySelector('#reader').classList.contains('on')")); }
 if (step === 'shot') { await send('navigate', 'https://en.wikipedia.org/wiki/Camera'); await sleep(8000); await send('screenshot', process.argv[3] || 'full'); await sleep(6000); }
+if (step === 'region') { await send('screenshot', 'region'); }
