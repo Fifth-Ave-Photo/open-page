@@ -339,10 +339,19 @@ function broadcast(channel, payload) {
 
 /* ---------------- appearance (Liquid Glass) ---------------- */
 const SOLID_BG = { dark: '#16181d', light: '#e9ebef', private: '#1b1530' };
-// Windows/Linux: the title bar and dropdown lists are drawn by the system — match them to Open Page's theme.
+// Light or dark, as Open Page looks right now — the one choice websites and system-drawn parts follow.
+// 'system' (no color theme on top) leaves it to the computer's own setting.
+function nativeThemeWanted() {
+  if (S('theme') === 'system' && !activeSkin()) return 'system';
+  const t = effectiveTheme();
+  if (t === 'glass') return S('glassStyle') === 'frosted' ? 'light' : 'dark';
+  return t === 'light' ? 'light' : 'dark';
+}
+// Websites (their light/dark version — Google, GitHub, YouTube…), the title bar, menus and dropdown lists
+// all follow Open Page's theme, so a light Open Page never shows dark websites just because the Mac is in
+// Dark Mode, and the other way round.
 function syncNativeTheme() {
-  if (IS_MAC) return;
-  const t = S('theme'), want = t === 'system' ? 'system' : t === 'light' ? 'light' : 'dark';
+  const want = nativeThemeWanted();
   if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want;
 }
 function applyTheme(state) {
