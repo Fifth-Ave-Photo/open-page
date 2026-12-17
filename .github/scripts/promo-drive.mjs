@@ -29,7 +29,7 @@ await sleep(3500);
 mark('skins');
 for (const s of ['ocean', 'sunset', 'grape', 'peach', 'aurora']) { await set('skin', s); await sleep(1100); }
 mark('browse');
-await send('navigate', 'https://en.wikipedia.org/wiki/Photography');
+await send('navigate', 'https://en.wikipedia.org/wiki/Photography?banner=none');
 await sleep(4500);
 await scroll(8); await sleep(1200);
 mark('reader');
@@ -38,16 +38,19 @@ await scroll(10, 1300); await sleep(1500);
 await send('reader'); await sleep(1200);
 mark('split');
 await send('splitView'); await sleep(1200);
-await send('navigate', 'https://en.wikipedia.org/wiki/Camera'); await sleep(4500);
+await send('navigate', 'https://en.wikipedia.org/wiki/Camera?banner=none'); await sleep(4500);
 await send('splitRatio', 0.4); await sleep(1500);
 await send('splitRatio', 0.5); await sleep(1200);
 await send('exitSplit'); await sleep(1000);
 mark('shot');
 await send('screenshot', 'region'); await sleep(1200);
 x('mousemove 140 700 mousedown 1'); await sleep(200);
-for (let i = 1; i <= 15; i++) { x(`mousemove ${140 + i * 50} ${700 + i * 30}`); await sleep(60); }
+for (let i = 1; i <= 30; i++) { x(`mousemove ${140 + i * 25} ${700 + i * 15}`); await sleep(50); }
+await sleep(400);
 x('mouseup 1'); await sleep(3200);
 x('key Escape'); await sleep(800);
 mark('private');
-await send('newPrivateWindow'); await sleep(3500);
+await send('newPrivateWindow'); await sleep(1500);
+try { const ids = execSync('xdotool search --onlyvisible --name "Open Page"').toString().trim().split(/\s+/); for (const id of ids) x(`windowmove ${id} 0 0 windowsize ${id} 1080 1920`); } catch {}
+await sleep(2500);
 mark('end');
