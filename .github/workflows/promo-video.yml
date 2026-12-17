@@ -1,0 +1,36 @@
+# Records a 1080x1920 (9:16) tour of the Linux build and pushes the raw video to the promo-video branch.
+name: promo-video
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  record:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm run build:preload
+      - run: npx electron-builder --linux dir --x64 --publish never
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool ffmpeg fonts-noto-core fonts-noto-color-emoji >/dev/null
+      - name: Record
+        run: |
+          mkdir -p out; export DISPLAY=:99
+          Xvfb :99 -screen 0 1080x1920x24 >/dev/null 2>&1 & sleep 2
+          CFG="$HOME/.config/Open Page"; mkdir -p "$CFG"
+          printf '{"settings":{"skin":"aurora","accent":"#3ecf8e","onboarded":true}}' > "$CFG/openpage-data.json"
+          ./dist/linux-unpacked/open-page-browser --no-sandbox --remote-debugging-port=9222 >/tmp/app.log 2>&1 &
+          sleep 18
+          W=$(xdotool search --onlyvisible --name "Open Page" | head -1); xdotool windowmove "$W" 0 0 windowsize "$W" 1080 1920; sleep 3
+          ffmpeg -loglevel error -f x11grab -video_size 1080x1920 -framerate 30 -draw_mouse 0 -i :99 -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p out/raw.mp4 &
+          FF=$!; sleep 1
+          node .github/scripts/promo-drive.mjs
+          kill -INT $FF; wait $FF || true
+          mv marks.txt out/; cat out/marks.txt; tail -20 /tmp/app.log
+      - name: Push
+        if: always()
+        run: |
+          cd out && git init -q && git checkout -q -b promo-video
+          git config user.name github-actions && git config user.email actions@github.com
+          git add . && git commit -q -m video
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" promo-video
