@@ -152,7 +152,7 @@ async function macDownload(version, file) {
     if (pct !== lastPct) { lastPct = pct; set({ status: 'downloading', percent: pct, message: `Downloading update… ${pct}%` }); }
   }
   await new Promise(r => out.end(r));
-  if (file.sha512 && hash.digest('base64') !== file.sha512) throw new Error('Downloaded file is corrupted. Try again.');
+  if (!file.sha512 || hash.digest('base64') !== file.sha512) throw new Error('Downloaded file is corrupted. Try again.');
   set({ status: 'downloading', percent: 100, message: 'Verifying update…' });
   const ex = path.join(dir, 'x');
   fs.mkdirSync(ex);

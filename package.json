@@ -1,7 +1,7 @@
 {
   "name": "open-page-browser",
   "productName": "Open Page",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "description": "A fast, private Chromium browser with built-in ad and tracker blocking.",
   "author": {
     "name": "Fifth Avenue Photographic LLC",
@@ -160,6 +160,13 @@
   "updateFeed": "https://openpagebrowser.com/updates/",
   "downloadPage": "https://openpagebrowser.com/",
   "overrides": {
-    "adm-zip": "^0.6.1"
+    "adm-zip": "^0.6.1",
+    "electron-updater": {
+      "semver": "^7.8.6"
+    },
+    "app-builder-lib": {
+      "semver": "^7.8.6",
+      "tar": "^8.1.10"
+    }
   }
 }

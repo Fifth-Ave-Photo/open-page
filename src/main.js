@@ -35,7 +35,13 @@ function registerAppProtocol(ses) {
     let u; try { u = new URL(req.url); } catch { return new Response('Bad request', { status: 400 }); }
     if (u.hostname === 'pages' && u.pathname === '/bypass') {
       const target = u.searchParams.get('u') || '';
-      try { const t = new URL(target); if (!/^https?:$/.test(t.protocol)) throw 0; safeBypass.add(t.hostname); }
+      try {
+        const t = new URL(target); if (!/^https?:$/.test(t.protocol)) throw 0;
+        // Only the warning page we just showed knows its key, so no other page can switch the warning off.
+        // Without the right key you simply go back to the site, and get the warning again.
+        const key = u.searchParams.get('k') || '';
+        if (warningKeys.get(key) === t.hostname) { warningKeys.delete(key); safeBypass.add(t.hostname); }
+      }
       catch { return new Response('Bad request', { status: 400 }); }
       return new Response(null, { status: 302, headers: { Location: target } });
     }
@@ -106,6 +112,13 @@ app.commandLine.appendSwitch('enable-features', 'ParallelDownloading');      // 
 app.commandLine.appendSwitch('disable-features', 'HttpsUpgrades,HttpsFirstModeV2ForEngagedSites,HttpsFirstBalancedModeAutoEnable');
 const safeBypass = new Set();            // hosts the user chose to visit despite a Safe Browsing warning
 const WARNING_PAGE = 'openpage://pages/warning.html';
+const warningKeys = new Map();           // one-time key -> host, for the "visit this unsafe site" link on a warning page
+function warningUrl(url, host) {
+  const key = require('crypto').randomUUID();
+  if (warningKeys.size >= 500) warningKeys.delete(warningKeys.keys().next().value);
+  warningKeys.set(key, host);
+  return `${WARNING_PAGE}?u=${encodeURIComponent(url)}&k=${key}`;
+}
 const DANGEROUS_EXT = /\.(exe|msi|msix|bat|cmd|com|scr|pif|vbs|vbe|js|jse|wsf|ps1|hta|cpl|jar|dmg|pkg|mpkg|app|command|sh|apk|appimage|deb|rpm|iso|img|reg|lnk|dll)$/i;
 const DNS_PROVIDERS = {
   cloudflare: 'https://chrome.cloudflare-dns.com/dns-query',
@@ -218,7 +231,7 @@ function setupSession(ses, isPrivate) {
       if (host && !safeBypass.has(host) && shield.isDangerous(d.url)) {
         const hit = wcIndex.get(d.webContentsId);
         cb({ cancel: true });
-        if (hit && hit.tab.view) setImmediate(() => hit.tab.view && hit.tab.view.webContents.loadURL(`${WARNING_PAGE}?u=${encodeURIComponent(d.url)}`).catch(() => {}));
+        if (hit && hit.tab.view) setImmediate(() => hit.tab.view && hit.tab.view.webContents.loadURL(warningUrl(d.url, host)).catch(() => {}));
         return;
       }
     }
@@ -942,6 +955,11 @@ function attachView(state, tab, url) {
     if (!isMain || code === -3) return; // -3 = aborted (normal)
     // HTTPS-Only fallback: the site has no working https, so load the original http page.
     if (fallbackToHttp(tab, failedUrl)) return;
+    // Stopped by Safe Browsing: show the warning, not the general error page.
+    if (code === -20 && S('safeBrowsing')) {           // -20 = blocked by the browser
+      let h = ''; try { h = new URL(failedUrl).hostname; } catch {}
+      if (h && !safeBypass.has(h) && shield.isDangerous(failedUrl)) { wc.loadURL(warningUrl(failedUrl, h)).catch(() => {}); return; }
+    }
     wc.loadURL(`${ERROR_PAGE}?u=${encodeURIComponent(failedUrl)}&e=${encodeURIComponent(desc)}`).catch(() => {});
   });
   wc.on('render-process-gone', (_, details) => {
@@ -1763,11 +1781,20 @@ function handleShortcut(state, e, input) {
 }
 
 /* ---------------- IPC ---------------- */
+// Only the browser's own interface may send these commands (they reach history, settings, files…).
+// Web pages and extensions live in other sessions, so anything from them is refused.
+function fromUI(e) {
+  try { return e.sender.session === uiSession() && (!e.senderFrame || e.senderFrame.url.startsWith('openpage://')); } catch { return false; }
+}
+const uiIpc = {
+  on: (channel, fn) => ipcMain.on(channel, (e, ...args) => { if (fromUI(e)) fn(e, ...args); }),
+  handle: (channel, fn) => ipcMain.handle(channel, (e, ...args) => { if (!fromUI(e)) throw new Error('Not allowed'); return fn(e, ...args); })
+};
 const stateFor = (sender) => {
   const w = BrowserWindow.fromWebContents(sender);
   return w && windows.get(w.id);
 };
-ipcMain.on('ui', (e, action, arg) => { const s = stateFor(e.sender); if (s) run(s, action, arg); });
+uiIpc.on('ui', (e, action, arg) => { const s = stateFor(e.sender); if (s) run(s, action, arg); });
 
 // The ☰ menu: a drawer that slides in from the right, drawn in its own transparent layer above the page.
 function ensureDrawer(state) {
@@ -1866,8 +1893,8 @@ function closeTabSearch(state) {
   try { state.win.contentView.removeChildView(state.tabSearch); } catch {}
 }
 const tabSearchState = (sender) => { for (const s of windows.values()) if (s.tabSearch && !s.tabSearch.webContents.isDestroyed() && s.tabSearch.webContents.id === sender.id) return s; };
-ipcMain.on('ts-dismiss', (e) => { const s = tabSearchState(e.sender); if (s) closeTabSearch(s); });
-ipcMain.on('ts-pick', (e, winId, tabId) => {
+uiIpc.on('ts-dismiss', (e) => { const s = tabSearchState(e.sender); if (s) closeTabSearch(s); });
+uiIpc.on('ts-pick', (e, winId, tabId) => {
   const s = tabSearchState(e.sender); if (s) closeTabSearch(s);
   const w = [...windows.values()].find(x => x.win.id === winId); if (!w) return;
   const t = w.tabs.find(x => x.id === tabId); if (!t) return;
@@ -1875,16 +1902,16 @@ ipcMain.on('ts-pick', (e, winId, tabId) => {
   activateTab(w, tabId);
   if (w !== s) { if (w.win.isMinimized()) w.win.restore(); w.win.focus(); }
 });
-ipcMain.on('ts-close-tab', (e, winId, tabId) => {
+uiIpc.on('ts-close-tab', (e, winId, tabId) => {
   const w = [...windows.values()].find(x => x.win.id === winId);
   if (w && w.tabs.some(x => x.id === tabId)) closeTab(w, tabId);
 });
 
 const drawerState = (sender) => { for (const s of windows.values()) if (s.drawer && !s.drawer.webContents.isDestroyed() && s.drawer.webContents.id === sender.id) return s; };
-ipcMain.on('showMenu', (e) => { const s = stateFor(e.sender); if (s) openDrawer(s); });
-ipcMain.on('drawer-dismiss', (e) => { const s = drawerState(e.sender); if (s) closeDrawer(s); });
-ipcMain.on('drawer-closed', (e) => { const s = drawerState(e.sender); if (s) drawerGone(s); });
-ipcMain.on('drawer-act', (e, action, arg) => {
+uiIpc.on('showMenu', (e) => { const s = stateFor(e.sender); if (s) openDrawer(s); });
+uiIpc.on('drawer-dismiss', (e) => { const s = drawerState(e.sender); if (s) closeDrawer(s); });
+uiIpc.on('drawer-closed', (e) => { const s = drawerState(e.sender); if (s) drawerGone(s); });
+uiIpc.on('drawer-act', (e, action, arg) => {
   const s = drawerState(e.sender); if (!s) return;
   if (action === 'zoomIn' || action === 'zoomOut') { run(s, action); return setTimeout(() => s.drawer.webContents.send('drawer-zoom', zoomPct(s)), 30); }
   closeDrawer(s);
@@ -1892,15 +1919,15 @@ ipcMain.on('drawer-act', (e, action, arg) => {
   if (action === 'openPage') return openPageTab(s, arg);
   run(s, action, arg);
 });
-ipcMain.on('key', (e, input) => {
+uiIpc.on('key', (e, input) => {
   const s = stateFor(e.sender);
   if (s) handleShortcut(s, { preventDefault() {} }, input);
 });
-ipcMain.handle('suggest', (e, q, rect) => { const s = stateFor(e.sender); return s ? (showSuggest(s, q, rect) || []) : []; });
-ipcMain.on('suggest-pick', (e, i) => {
+uiIpc.handle('suggest', (e, q, rect) => { const s = stateFor(e.sender); return s ? (showSuggest(s, q, rect) || []) : []; });
+uiIpc.on('suggest-pick', (e, i) => {
   for (const s of windows.values()) if (s.suggest && s.suggest.webContents === e.sender) return pickSuggest(s, i);
 });
-ipcMain.handle('getData', () => ({
+uiIpc.handle('getData', () => ({
   bookmarks: store.get().bookmarks,
   history: store.get().history.slice(0, 300),
   downloads
@@ -1955,11 +1982,11 @@ async function openReport(state) {
 }
 const REPORT_URL = process.env.OPENPAGE_REPORT_URL || (() => { try { return new URL('/wp-json/openpage/v1/report', require('../package.json').updateFeed || 'https://openpagebrowser.com/').href; } catch { return ''; } })();
 const osName = () => process.platform === 'darwin' ? `macOS ${process.getSystemVersion()}` : process.platform === 'win32' ? `Windows ${require('os').release()}` : `Linux ${require('os').release()}`;
-ipcMain.handle('reportInfo', () => ({
+uiIpc.handle('reportInfo', () => ({
   version: app.getVersion(), os: osName(), arch: process.arch, chromium: process.versions.chrome,
   adblock: S('adblock') ? adLevel() : 'off', url: reportCtx.url, shot: reportCtx.shot
 }));
-ipcMain.handle('sendReport', async (e, r = {}) => {
+uiIpc.handle('sendReport', async (e, r = {}) => {
   const message = String(r.message || '').trim().slice(0, 5000), email = String(r.email || '').trim().slice(0, 200);
   if (message.length < 3) return { ok: false, error: 'Please describe the problem.' };
   if (!REPORT_URL) return { ok: false, error: 'Reporting is not set up in this build.' };
@@ -1973,7 +2000,7 @@ ipcMain.handle('sendReport', async (e, r = {}) => {
   } catch { return { ok: false, error: 'Could not reach openpagebrowser.com. Check your connection and try again.' }; }
 });
 
-ipcMain.handle('getSettings', async () => ({
+uiIpc.handle('getSettings', async () => ({
   shield: shield.status(),
   cacheBytes: await session.defaultSession.getCacheSize().catch(() => 0),
   settings: uiSettings(),
@@ -2010,7 +2037,7 @@ function applyLanguage() {
   }
 }
 
-ipcMain.handle('setSetting', (e, key, value) => {
+uiIpc.handle('setSetting', (e, key, value) => {
   if ((key === 'accent' || key === 'browserColor') && isHexColor(value)) value = value.toLowerCase();
   else if (ALLOWED[key] && !ALLOWED[key].includes(value)) return false;
   if (BOOLEANS.includes(key)) value = !!value;
@@ -2053,12 +2080,12 @@ function importResult(r, kinds) {
   syncAll(); buildMenu();
   return out;
 }
-ipcMain.handle('importFrom', async (e, id, kinds) => {
+uiIpc.handle('importFrom', async (e, id, kinds) => {
   kinds = (Array.isArray(kinds) ? kinds : []).filter(k => k === 'bookmarks' || k === 'history');
   try { return importResult(importer.read(String(id || ''), kinds), kinds); }
   catch (err) { return { error: /EPERM|EACCES/.test(String(err && err.code || err)) ? 'denied' : String(err && err.message || err) }; }
 });
-ipcMain.handle('importFile', async (e) => {
+uiIpc.handle('importFile', async (e) => {
   const s = stateFor(e.sender);
   const r = await dialog.showOpenDialog(s ? s.win : undefined, { title: 'Import Bookmarks', properties: ['openFile'], filters: [{ name: 'Bookmarks file', extensions: ['html', 'htm'] }] });
   if (r.canceled || !r.filePaths[0]) return null;
@@ -2066,9 +2093,9 @@ ipcMain.handle('importFile', async (e) => {
   catch (err) { return { error: String(err && err.message || err) }; }
 });
 
-ipcMain.handle('removePermission', (e, origin, key) => { store.removePermission(origin, key); return permissionList(); });
+uiIpc.handle('removePermission', (e, origin, key) => { store.removePermission(origin, key); return permissionList(); });
 
-ipcMain.handle('makeDefaultBrowser', async () => {
+uiIpc.handle('makeDefaultBrowser', async () => {
   try { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); } catch {}
   // Windows 10/11 only let the user choose the default browser in Settings.
   if (IS_WIN) await shell.openExternal('ms-settings:defaultapps?registeredAppUser=Open%20Page').catch(() => {});
@@ -2076,12 +2103,12 @@ ipcMain.handle('makeDefaultBrowser', async () => {
   return isDefaultBrowser();
 });
 
-ipcMain.handle('refreshFilters', async () => shield.refresh());
-ipcMain.handle('checkUpdates', async () => { await updater.check(); return updater.get(); });
-ipcMain.handle('installUpdate', () => { updater.install(); return true; });
-ipcMain.handle('getUpdate', () => updater.get());
+uiIpc.handle('refreshFilters', async () => shield.refresh());
+uiIpc.handle('checkUpdates', async () => { await updater.check(); return updater.get(); });
+uiIpc.handle('installUpdate', () => { updater.install(); return true; });
+uiIpc.handle('getUpdate', () => updater.get());
 
-ipcMain.handle('chooseDownloadDir', async (e) => {
+uiIpc.handle('chooseDownloadDir', async (e) => {
   const w = BrowserWindow.fromWebContents(e.sender);
   const r = await dialog.showOpenDialog(w, { properties: ['openDirectory', 'createDirectory'], defaultPath: S('downloadDir') || app.getPath('downloads') });
   if (r.canceled || !r.filePaths[0]) return null;
@@ -2090,7 +2117,7 @@ ipcMain.handle('chooseDownloadDir', async (e) => {
   return r.filePaths[0];
 });
 
-ipcMain.handle('clearData', async (e, what = {}) => {
+uiIpc.handle('clearData', async (e, what = {}) => {
   const ses = session.defaultSession;
   if (what.history) { store.clearHistory(); closedTabs.length = 0; }
   for (const ps of allProfileSessions()) {          // every profile
@@ -2104,7 +2131,7 @@ ipcMain.handle('clearData', async (e, what = {}) => {
 
 // Reset Open Page: default settings, no saved permissions, no cookies/cache/site data, then restart.
 // full=true also deletes history and bookmarks. Extensions stay installed.
-ipcMain.handle('resetBrowser', async (e, full) => {
+uiIpc.handle('resetBrowser', async (e, full) => {
   for (const ses of allProfileSessions()) {
     await ses.clearStorageData().catch(() => {});
     await ses.clearCache().catch(() => {});
@@ -2218,8 +2245,8 @@ async function setupExtensions() {
   } catch (e) { console.error('Chrome Web Store support unavailable:', e); }
 }
 
-ipcMain.handle('getExtensions', () => extensionList());
-ipcMain.handle('removeExtension', async (e, id) => {
+uiIpc.handle('getExtensions', () => extensionList());
+uiIpc.handle('removeExtension', async (e, id) => {
   const ext = extensionList().find(x => x.id === id);
   const win = BrowserWindow.fromWebContents(e.sender);
   const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Remove', 'Cancel'], defaultId: 0, cancelId: 1,
@@ -2263,7 +2290,7 @@ function cleanBookmarkUrl(u) {
 }
 
 // Right-click on the bookmarks bar
-ipcMain.on('bookmarkMenu', (e, url) => {
+uiIpc.on('bookmarkMenu', (e, url) => {
   const s = stateFor(e.sender); if (!s) return;
   const b = url && store.get().bookmarks.find(x => x.url === url);
   const items = b ? [

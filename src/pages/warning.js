@@ -12,5 +12,5 @@
     document.getElementById('details').classList.toggle('open');
   });
   // Allows this one site for the rest of the session, then continues to it.
-  document.getElementById('proceed').href = 'openpage://pages/bypass?u=' + encodeURIComponent(u);
+  document.getElementById('proceed').href = 'openpage://pages/bypass?u=' + encodeURIComponent(u) + '&k=' + encodeURIComponent(new URLSearchParams(location.search).get('k') || '');
 })();

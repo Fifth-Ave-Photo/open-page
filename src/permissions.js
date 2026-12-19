@@ -23,6 +23,19 @@ const LABEL = {
   'window-management': 'manage windows on all your displays'
 };
 
+// Extensions get what they declared when you added them, but these are always asked for, like for a website.
+const ASK_EXTENSIONS = new Set(['camera', 'microphone', 'geolocation', 'display-capture']);
+const asksExtension = (key) => ASK_EXTENSIONS.has(key) || key.startsWith('open:');
+const extensionOrigin = (raw) => { const m = /^chrome-extension:\/\/([a-p]{32})(?:\/|$)/.exec(raw); return m ? 'chrome-extension://' + m[1] : null; };
+function extensionName(ses, origin) {
+  const id = origin.slice('chrome-extension://'.length);
+  try { const x = (ses.extensions || ses).getExtension(id); return (x && x.name) || id; } catch { return id; }
+}
+
+// Links that hand control to parts of the system, not to a normal app. Pages can never open these.
+const BLOCKED_SCHEMES = new Set(['afp', 'data', 'disk', 'disks', 'file', 'hcp', 'ie.http', 'javascript', 'mk', 'ms-help', 'ms-msdt', 'ms-officecmd',
+  'nntp', 'res', 'search', 'search-ms', 'shell', 'smb', 'vbscript', 'view-source', 'vnd.ms.radio']);
+
 const host = (origin) => { try { return new URL(origin).host || origin; } catch { return origin; } };
 
 // One request can need several keys (camera + microphone).
@@ -49,12 +62,16 @@ function setup(ses, { isPrivate }) {
   ses.setPermissionRequestHandler(async (wc, permission, callback, details = {}) => {
     if (AUTO_ALLOW.has(permission)) return callback(true);
     const raw = String(details.requestingUrl || (wc && wc.getURL()) || '');
-    if (raw.startsWith('chrome-extension:')) return callback(true);   // declared in the extension's manifest
-    let origin;
-    try { origin = new URL(raw).origin; } catch { return callback(false); }
-    if (!/^https?:/.test(origin)) return callback(false);
-
     const keys = keysFor(permission, details);
+    if (keys.some(k => k.startsWith('open:') && BLOCKED_SCHEMES.has(k.slice(5).toLowerCase()))) return callback(false);
+    const ext = raw.startsWith('chrome-extension:') ? extensionOrigin(raw) : null;
+    if (raw.startsWith('chrome-extension:') && !keys.some(asksExtension)) return callback(true);   // declared in the extension's manifest
+    let origin = ext;
+    if (!ext) {
+      try { origin = new URL(raw).origin; } catch { return callback(false); }
+      if (!/^https?:/.test(origin)) return callback(false);
+    }
+
     if (!keys.every(knownKey)) return callback(false);     // USB, serial, HID, Bluetooth… are blocked
     const saved = keys.map(k => get(origin, k));
     if (saved.some(s => s === 'block')) return callback(false);
@@ -69,7 +86,7 @@ function setup(ses, { isPrivate }) {
       const r = await dialog.showMessageBox(win, {
         type: 'question',
         buttons: ['Allow', 'Block'], defaultId: 1, cancelId: 1,
-        message: i18n.f('{site} wants to {what}', { site: host(origin), what }),
+        message: i18n.f('{site} wants to {what}', { site: ext ? extensionName(ses, ext) : host(origin), what }),
         detail: isPrivate ? 'Private window: this choice is forgotten when the window closes.' : 'You can change this later in Settings → Site permissions.',
         checkboxLabel: isPrivate ? undefined : 'Remember this decision for this site',
         checkboxChecked: true
@@ -87,10 +104,11 @@ function setup(ses, { isPrivate }) {
 
   ses.setPermissionCheckHandler((wc, permission, requestingOrigin, details = {}) => {
     if (AUTO_ALLOW.has(permission)) return true;
-    if (String(requestingOrigin || (wc && wc.getURL()) || '').startsWith('chrome-extension:')) return true;
-    let origin = requestingOrigin;
-    try { origin = new URL(requestingOrigin || (wc && wc.getURL()) || '').origin; } catch {}
+    const raw = String(requestingOrigin || (wc && wc.getURL()) || '');
     const key = permission === 'media' ? (details.mediaType === 'video' ? 'camera' : 'microphone') : permission;
+    if (raw.startsWith('chrome-extension:')) return asksExtension(key) ? get(extensionOrigin(raw), key) === 'allow' : true;
+    let origin = requestingOrigin;
+    try { origin = new URL(raw).origin; } catch {}
     return get(origin, key) === 'allow';
   });
 }
