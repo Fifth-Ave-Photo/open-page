@@ -87,7 +87,8 @@ app.userAgentFallback = app.userAgentFallback
   .replace(/Chrome\/(\d+)\.[\d.]+/, 'Chrome/$1.0.0.0');
 
 app.setName('Open Page');
-if (process.platform === 'win32') app.setAppUserModelId('OpenPage.Browser');   // same ID as the installer's shortcuts (build/installer.nsh), which carry the Open Page icon
+// Microsoft Store installs (process.windowsStore) already get their ID and icons from the package.
+if (process.platform === 'win32' && !process.windowsStore) app.setAppUserModelId('OpenPage.Browser');   // same ID as the installer's shortcuts (build/installer.nsh), which carry the Open Page icon
 
 // Google's sign-in page refuses browsers it thinks are "embedded" Chromium apps ("This browser or app may not be secure").
 // On Google's sign-in pages only, Open Page presents itself as Firefox — the same approach other independent browsers use.
@@ -177,6 +178,8 @@ const themeClass = () => {
   return [t === 'glass' ? 'glass' : t, t === 'glass' ? S('glassStyle') : '', isHexColor(S('accent')) ? 'accent-custom' : 'accent-' + S('accent')].filter(Boolean).join(' ');
 };
 function isDefaultBrowser() {
+  // A Store app's links are registered by its package, not in the registry keys Electron looks at, so ask Windows for the app's name.
+  if (process.windowsStore) { try { return ['http://', 'https://'].every(u => app.getApplicationNameForProtocol(u) === 'Open Page'); } catch { return false; } }
   try { return app.isDefaultProtocolClient('https') && app.isDefaultProtocolClient('http'); } catch { return false; }
 }
 function uiSettings() {
@@ -2069,9 +2072,9 @@ ipcMain.handle('importFile', async (e) => {
 ipcMain.handle('removePermission', (e, origin, key) => { store.removePermission(origin, key); return permissionList(); });
 
 ipcMain.handle('makeDefaultBrowser', async () => {
-  try { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); } catch {}
+  if (!process.windowsStore) try { app.setAsDefaultProtocolClient('http'); app.setAsDefaultProtocolClient('https'); } catch {}
   // Windows 10/11 only let the user choose the default browser in Settings.
-  if (IS_WIN) await shell.openExternal('ms-settings:defaultapps?registeredAppUser=Open%20Page').catch(() => {});
+  if (IS_WIN) await shell.openExternal(process.windowsStore ? 'ms-settings:defaultapps' : 'ms-settings:defaultapps?registeredAppUser=Open%20Page').catch(() => {});
   await new Promise(r => setTimeout(r, 1500));
   return isDefaultBrowser();
 });

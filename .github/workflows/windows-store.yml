@@ -1,0 +1,57 @@
+# Builds the Microsoft Store package (.appx), installs it on the runner and checks that it starts.
+# It only saves the package as a download on the run page; it never submits anything to the Store.
+# Repository variables (Settings → Secrets and variables → Actions → Variables), from Partner Center → Product identity:
+#   MS_STORE_IDENTITY_NAME, MS_STORE_PUBLISHER, MS_STORE_PUBLISHER_NAME   (without them: a test package)
+name: windows-store
+on:
+  workflow_dispatch:
+  push:
+    branches: [microsoft-store]
+permissions:
+  contents: read
+jobs:
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Set the Store identity
+        env:
+          MS_STORE_IDENTITY_NAME: ${{ vars.MS_STORE_IDENTITY_NAME }}
+          MS_STORE_PUBLISHER: ${{ vars.MS_STORE_PUBLISHER }}
+          MS_STORE_PUBLISHER_NAME: ${{ vars.MS_STORE_PUBLISHER_NAME }}
+        run: node scripts/store-identity.js
+      - run: npm run dist:store
+      - name: Install the package and start it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = Get-ChildItem dist/*.appx | Select-Object -First 1
+          $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+          $dir = "$env:RUNNER_TEMP\store-app"
+          & $kit.FullName unpack /p $pkg.FullName /d $dir /o | Select-Object -Last 2
+          if ($LASTEXITCODE) { throw 'The package could not be unpacked' }
+          Get-Content "$dir\AppxManifest.xml"
+          # Unsigned packages install from a folder in developer mode (the Store signs the real one).
+          reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /v AllowDevelopmentWithoutDevLicense /t REG_DWORD /d 1 /f | Out-Null
+          Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
+          Add-AppxPackage -Register "$dir\AppxManifest.xml"
+          [xml]$m = Get-Content "$dir\AppxManifest.xml"
+          $app = Get-AppxPackage -Name $m.Package.Identity.Name
+          if (-not $app) { throw 'The package did not install' }
+          Write-Host "Installed $($app.PackageFullName)"
+          Start-Process explorer.exe "shell:AppsFolder\$($app.PackageFamilyName)!$($m.Package.Applications.Application.Id)"
+          Start-Sleep 30
+          $p = @(Get-Process 'Open Page' -ErrorAction SilentlyContinue)
+          $p | Format-Table Id, MainWindowTitle, Path -AutoSize | Out-String -Width 200 | Write-Host
+          if (-not ($p | Where-Object { $_.MainWindowHandle -ne 0 })) { throw 'Open Page has no window 30 seconds after starting' }
+          Write-Host 'Open Page is running from the Store package'
+          $p | Stop-Process -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openpage-microsoft-store
+          path: dist/*.appx
+          retention-days: 14

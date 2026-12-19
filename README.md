@@ -105,6 +105,20 @@ Which downloads can self-update:
 | Windows signing | Azure Artifact Signing (~$10/mo, US/Canada individuals) or an OV certificate | see electron-builder docs: `win.azureSignOptions` or `CSC_LINK` |
 Hardened runtime and entitlements (camera, microphone, location, Widevine) are already configured.
 
+## Microsoft Store package
+The Store version is an `.appx` built by **Actions → windows-store** (`.github/workflows/windows-store.yml`). The workflow
+builds, installs and starts it on a Windows machine, then saves it as a download on the run page. It never submits anything.
+
+1. In Partner Center, reserve the name "Open Page", then open **Product identity**.
+2. In GitHub → Settings → Secrets and variables → Actions → **Variables**, add these, copied exactly:
+   `MS_STORE_IDENTITY_NAME`, `MS_STORE_PUBLISHER` (starts with `CN=`) and `MS_STORE_PUBLISHER_NAME`.
+   Without them you get a test package the Store won't accept.
+3. Run **windows-store**, download the package and upload it to the submission in Partner Center.
+
+The package needs no certificate: Microsoft signs it. Store copies are updated by the Store, so each release needs a new
+submission. Store policy 10.2.1 requires browsers to stay within 2 major versions of the latest Chromium.
+Icons: `python3 scripts/build-store-icons.py` rebuilds `build/appx` from `assets/icon-full.png`.
+
 ## Run it in development
 ```
 npm install

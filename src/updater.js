@@ -40,6 +40,8 @@ function init(onChange) {
   if (!app.isPackaged) return set({ status: 'dev', message: 'Updates are disabled while running from source.' });
   // Snap Store installs are updated by snapd, not by the app.
   if (process.env.SNAP) return set({ status: 'not-configured', message: 'Open Page updates automatically from the Snap Store.' });
+  // So are Microsoft Store installs: Windows doesn't let a Store app replace itself.
+  if (process.windowsStore) return set({ status: 'not-configured', message: 'Open Page updates automatically from the Microsoft Store.' });
   if (!IS_MAC) {
     if (!autoUpdater) return set({ status: 'error', message: 'Updater module missing.' });
     autoUpdater.setFeedURL({ provider: 'generic', url: FEED });
@@ -65,7 +67,7 @@ function init(onChange) {
 }
 
 function check() {
-  if (!HAS_FEED || !app.isPackaged || process.env.SNAP) return Promise.resolve(get());
+  if (!HAS_FEED || !app.isPackaged || process.env.SNAP || process.windowsStore) return Promise.resolve(get());
   if (state.status === 'ready' || state.status === 'downloading') return Promise.resolve(get());
   if (autoUpdater) autoUpdater.autoDownload = autoOn();
   if (IS_MAC) return (checking = checking || macCheck().finally(() => { checking = null; }));

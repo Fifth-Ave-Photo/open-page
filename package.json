@@ -19,7 +19,8 @@
     "dist:win:release": "npm run build:preload && electron-builder --win",
     "build:preload": "esbuild src/preload.src.js --bundle --platform=node --format=cjs --external:electron --outfile=src/preload.js --log-level=warning",
     "prestart": "npm run build:preload",
-    "build:filters": "node scripts/build-filters.js"
+    "build:filters": "node scripts/build-filters.js",
+    "dist:store": "npm run build:preload && electron-builder --win appx --x64 --publish never"
   },
   "build": {
     "appId": "com.openpage.browser",
@@ -54,6 +55,20 @@
     },
     "portable": {
       "artifactName": "OpenPage-${version}-portable.exe"
+    },
+    "appx": {
+      "applicationId": "OpenPage",
+      "identityName": "FifthAvenuePhotographic.OpenPage",
+      "publisher": "CN=OpenPage-Test",
+      "publisherDisplayName": "Fifth Avenue Photographic LLC",
+      "displayName": "Open Page",
+      "backgroundColor": "transparent",
+      "languages": [
+        "en-US"
+      ],
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.26100.0",
+      "artifactName": "OpenPage-${version}-store-${arch}.${ext}"
     },
     "mac": {
       "target": [
