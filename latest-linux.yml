@@ -1,0 +1,9 @@
+version: 2.0.24
+files:
+  - url: OpenPage-2.0.24-linux-x86_64.AppImage
+    sha512: 8mFHKG/U0f6AIxJjbzi/DMa/OhO6rkwt5nxIImwQclY8tSM+hYYuh8XP5Rjx0RVvs2HV5wMo+EcMKnpMNpn3AA==
+    size: 137549144
+    blockMapSize: 144748
+path: OpenPage-2.0.24-linux-x86_64.AppImage
+sha512: 8mFHKG/U0f6AIxJjbzi/DMa/OhO6rkwt5nxIImwQclY8tSM+hYYuh8XP5Rjx0RVvs2HV5wMo+EcMKnpMNpn3AA==
+releaseDate: '2026-12-19T11:21:09.174Z'
