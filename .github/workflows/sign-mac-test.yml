@@ -1,0 +1,21 @@
+# Tries sign-mac.sh on a Mac without a certificate. Publishes nothing.
+name: sign-mac-test
+on:
+  push:
+    branches: [mac-signing]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: env PATH=/usr/bin:/bin:/usr/sbin:/sbin OPENPAGE_TEST=1 /bin/bash sign-mac.sh
+      - name: Live version, for comparison
+        if: always()
+        run: |
+          curl -fsSL -o live.zip https://openpagebrowser.com/updates/OpenPage-2.0.23-mac-arm64.zip && mkdir live && ditto -x -k live.zip live
+          codesign -dv --verbose=2 "live/Open Page.app" 2>&1 | grep -E "Authority|TeamIdentifier|Signature"
+          .tools/evs/bin/python -m castlabs_evs.vmp verify-pkg live || true
