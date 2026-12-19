@@ -11,20 +11,27 @@ LOG="$PWD/build-log.txt"; : > "$LOG"
 quiet() { "$@" >> "$LOG" 2>&1 || { tail -25 "$LOG"; return 1; }; }
 echo "Open Page $VERSION for Mac"
 
+# A certificate made by new-certificate.sh is used straight from its file, without your keychain.
+P12="${OPENPAGE_SIGNING:-$HOME/OpenPage-signing}/OpenPage.p12"
+use_p12() {
+  if [ -z "$KEYPASS" ]; then read -r -s -p "The password you made up for the new signing key: " KEYPASS; echo; fi
+  export KEYPASS
+  /usr/bin/openssl pkcs12 -in "$P12" -passin env:KEYPASS -nokeys -out /dev/null 2>/dev/null || stop "that is not the password you made up for the new signing key."
+  SIGN_PASS=$KEYPASS; unset KEYPASS
+}
+
 if [ -z "$OPENPAGE_TEST" ]; then
   step "1 of 5: Finding your Apple certificate"
   xcrun --find notarytool >/dev/null 2>&1 || { xcode-select --install 2>/dev/null; stop "Apple's developer tools are missing. Finish the install window that opened, then run this again."; }
-  IDS=$(security find-identity -v -p codesigning | sed -n 's/.*"Developer ID Application: \(.*\)"$/\1/p' | sort -u)
-  [ -n "$IDS" ] || stop "no working Developer ID Application certificate with its private key was found on this Mac."
-  if [ "$(echo "$IDS" | wc -l | tr -d ' ')" -gt 1 ]; then
-    echo "More than one certificate found:"; echo "$IDS" | nl
-    read -r -p "Type the number for Fifth Avenue Photographic: " N
-    case "$N" in ''|*[!0-9]*) stop "that was not a number.";; esac
-    IDS=$(echo "$IDS" | sed -n "${N}p"); [ -n "$IDS" ] || stop "that number is not in the list."
+  # Every released Mac version is signed by this team. Installed copies refuse updates signed by anyone else.
+  TEAM=V2ED7TMETG
+  if [ -f "$P12" ]; then NAME="your new certificate for Metropolis Entertainment Services, Inc"; use_p12
+  else NAME=$(security find-identity -v -p codesigning | sed -n 's/.*"Developer ID Application: \(.*\)"$/\1/p' | grep "($TEAM)" | head -1); fi
+  if [ -z "$NAME" ]; then
+    echo "Certificates on this Mac:"; security find-identity -v -p codesigning | sed -n 's/.*"\(.*\)"$/  \1/p'
+    stop "the Developer ID Application certificate for Metropolis Entertainment Services, Inc ($TEAM), with its private key, is not on this Mac."
   fi
-  NAME="$IDS"
-  export APPLE_TEAM_ID=$(echo "$NAME" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')
-  [ -n "$APPLE_TEAM_ID" ] || stop "could not read the Team ID from the certificate: $NAME"
+  export APPLE_TEAM_ID=$TEAM
   echo "Found: $NAME"
   if [ -d "/Applications/Open Page.app" ]; then
     OLD=$(codesign -dv --verbose=2 "/Applications/Open Page.app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
@@ -44,7 +51,7 @@ if [ -z "$OPENPAGE_TEST" ]; then
 fi
 
 step "3 of 5: Getting the build tools"
-NODE_OK=$(node -p 'process.versions.node.split(".")[0] >= 22' 2>/dev/null)
+NODE_OK=$(node -p 'const [a,b]=process.versions.node.split(".").map(Number);a>22||(a===22&&b>=12)' 2>/dev/null)
 if [ "$NODE_OK" != true ]; then
   case "$(uname -m)" in arm64) A=arm64;; *) A=x64;; esac
   URL=https://nodejs.org/dist/latest-v22.x
@@ -66,13 +73,17 @@ echo "If your Mac asks to use the key in your keychain, type your Mac password a
 cp package.json .package.json.bak
 node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("package.json","utf8"));if(!process.env.OPENPAGE_TEST)delete p.build.mac.identity;p.macAutoUpdate=true;fs.writeFileSync("package.json",JSON.stringify(p,null,2))'
 rm -rf dist
-if [ -n "$OPENPAGE_TEST" ]; then
+if [ -f "$P12" ]; then
+  [ -n "$SIGN_PASS" ] || use_p12
+  node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("package.json","utf8"));delete p.build.mac.identity;fs.writeFileSync("package.json",JSON.stringify(p,null,2))'
+  CSC_LINK="$P12" CSC_KEY_PASSWORD="$SIGN_PASS" quiet npx electron-builder --mac zip --x64 --arm64 -c.mac.notarize=false -c.forceCodeSigning=true --publish never; OK=$?
+elif [ -n "$OPENPAGE_TEST" ]; then
   quiet npx electron-builder --mac zip --x64 --arm64 -c.mac.notarize=false --publish never; OK=$?
 else
   CSC_NAME="$NAME" quiet npx electron-builder --mac zip --x64 --arm64 -c.mac.notarize=false -c.forceCodeSigning=true --publish never; OK=$?
 fi
 mv .package.json.bak package.json
-unset APPLE_APP_SPECIFIC_PASSWORD
+unset APPLE_APP_SPECIFIC_PASSWORD SIGN_PASS
 [ "$OK" = 0 ] || stop "building or signing failed."
 
 step "5 of 5: Checking the result"
@@ -85,8 +96,8 @@ for APP in dist/mac*/"Open Page.app"; do
     spctl -a -vv "$APP" 2>&1 | grep -E 'accepted|rejected|source='
     spctl -a "$APP" 2>/dev/null || stop "this Mac would not open $APP."
   fi
-  if V=$(.tools/evs/bin/python -m castlabs_evs.vmp verify-pkg "$(dirname "$APP")" 2>&1); then echo "Protected video (Netflix and others): signature found"; else echo "Protected video (Netflix and others): NOT signed"; fi
-  echo "$V" | tail -3
+  if V=$(.tools/evs/bin/python -m castlabs_evs.vmp verify-pkg "$(dirname "$APP")" 2>&1); then echo "Protected video (Netflix and others): signature found"; else echo "Protected video signature: none (same as the live 2.0.23 version)"; fi
+  echo "$V" >> "$LOG"
 done
 OUTDIR="$HOME/Desktop/OpenPage-$VERSION-mac"; mkdir -p "$OUTDIR"
 cp dist/*.zip dist/latest-mac.yml "$OUTDIR/" || stop "could not copy the finished files to your Desktop."

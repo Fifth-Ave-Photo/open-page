@@ -1,4 +1,4 @@
-# Tries sign-mac.sh on a Mac without a certificate. Publishes nothing.
+# Tries the Mac signing scripts with a throwaway test certificate. Publishes nothing.
 name: sign-mac-test
 on:
   push:
@@ -9,13 +9,27 @@ jobs:
   test:
     runs-on: macos-latest
     timeout-minutes: 45
+    env: { OPENPAGE_TEST: '1' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: env PATH=/usr/bin:/bin:/usr/sbin:/sbin OPENPAGE_TEST=1 /bin/bash sign-mac.sh
-      - name: Live version, for comparison
-        if: always()
+      - name: First run makes the request, then stops
         run: |
-          curl -fsSL -o live.zip https://openpagebrowser.com/updates/OpenPage-2.0.23-mac-arm64.zip && mkdir live && ditto -x -k live.zip live
-          codesign -dv --verbose=2 "live/Open Page.app" 2>&1 | grep -E "Authority|TeamIdentifier|Signature"
-          .tools/evs/bin/python -m castlabs_evs.vmp verify-pkg live || true
+          printf 'short\nshort\ntest pass 123\ntest pass 123\n\n' | /bin/bash new-certificate.sh && exit 1 || true
+          ls -la ~/OpenPage-signing
+      - name: Pretend to be Apple
+        run: |
+          cd "$RUNNER_TEMP"
+          printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > ext
+          /usr/bin/openssl rsa -in ~/OpenPage-signing/private.key -passin 'pass:test pass 123' -out k 2>/dev/null
+          /usr/bin/openssl req -new -key k -subj "/CN=Developer ID Application: Test Company, Inc (V2ED7TMETG)/OU=V2ED7TMETG" -out r
+          /usr/bin/openssl x509 -req -in r -signkey k -days 30 -extfile ext -out c.pem
+          mkdir -p ~/Downloads; /usr/bin/openssl x509 -in c.pem -outform DER -out ~/Downloads/developerID_application.cer
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain c.pem
+      - name: A wrong password is refused
+        run: |
+          echo 'wrong password' | /bin/bash new-certificate.sh && exit 1 || true
+      - name: Second run carries on, builds and signs
+        run: |
+          echo 'test pass 123' | env PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash new-certificate.sh
+          for a in dist/mac*/"Open Page.app"; do codesign -dv --verbose=2 "$a" 2>&1 | grep -E "Authority|TeamId|Timestamp|flags"; done
