@@ -1,0 +1,11 @@
+version: 2.0.24
+files:
+  - url: OpenPage-2.0.24-mac-x64.zip
+    sha512: Ny4bH48TrveKvnB5/mdEN9lrE1AAsmfKY1DQtH5i8XTA/AHxm/StC60FnMRgdsUclPOzEGTtNXDeoIpzBxX+kg==
+    size: 135829640
+  - url: OpenPage-2.0.24-mac-arm64.zip
+    sha512: KzodyPW8UfwBtHrJURxP0VJJgvI6+6ltfuQOcKWTQ20zQVFt7k9FXu6jERdtj7mJOZst3KIqDgwQr03U43zYhg==
+    size: 128410810
+path: OpenPage-2.0.24-mac-x64.zip
+sha512: Ny4bH48TrveKvnB5/mdEN9lrE1AAsmfKY1DQtH5i8XTA/AHxm/StC60FnMRgdsUclPOzEGTtNXDeoIpzBxX+kg==
+releaseDate: '2026-12-19T11:15:54.180Z'
