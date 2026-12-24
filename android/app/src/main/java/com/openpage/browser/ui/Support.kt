@@ -160,7 +160,7 @@ fun FullScreen(
 
 /** Slick: glassy light surfaces washed with the skin's color (Night is the dark version). */
 fun slickScheme(k: Skin): ColorScheme {
-    val a = k.accent, t = k.tint
+    val a = k.accent; val t = k.tint
     return if (k.dark) darkColorScheme(
         primary = a, onPrimary = Color(0xFF06142A), primaryContainer = lerp(t, a, .35f), onPrimaryContainer = Color(0xFFDCE9FF),
         background = t, surface = t,

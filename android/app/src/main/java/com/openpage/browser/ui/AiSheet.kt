@@ -194,7 +194,7 @@ private fun AiSetup(store: BrowserStore, onReady: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiChat(store: BrowserStore, tab: WebTab?) {
+private fun androidx.compose.foundation.layout.ColumnScope.AiChat(store: BrowserStore, tab: WebTab?) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
