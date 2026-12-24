@@ -409,7 +409,13 @@ const SKINS = {
   lemonade: { name: 'Lemonade', mode: 'light', colors: ['#fff6cc', '#ffe9c7', '#ffdcdc'], accent: '#e07a10' },
   lavender: { name: 'Lavender', mode: 'light', colors: ['#ece4ff', '#f5e6ff', '#ffe6f1'], accent: '#8b5cf6' },
   // style 'aero': glossy white glass (shiny tabs and toolbar, soft blue glow) on top of the gradient.
-  slick:    { name: 'Slick',    mode: 'light', colors: ['#fdfeff', '#e4f0fb', '#cbe1f5'], accent: '#1f7ae0', style: 'aero' }
+  slick:    { name: 'Slick',    mode: 'light', colors: ['#fdfeff', '#e4f0fb', '#cbe1f5'], accent: '#1f7ae0', style: 'aero' },
+  slickrose:   { name: 'Slick Rose',   mode: 'light', colors: ['#fffdfe', '#fdeef3', '#f5d1de'], accent: '#e0457b', style: 'aero' },
+  slickmint:   { name: 'Slick Mint',   mode: 'light', colors: ['#fdfffe', '#e5f8f0', '#c4eadb'], accent: '#109a75', style: 'aero' },
+  slicklilac:  { name: 'Slick Lilac',  mode: 'light', colors: ['#fefdff', '#efe9fc', '#d9cbf5'], accent: '#7c4ddb', style: 'aero' },
+  slickgold:   { name: 'Slick Gold',   mode: 'light', colors: ['#fffefa', '#fbf3de', '#f0dcae'], accent: '#c47f08', style: 'aero' },
+  slicksilver: { name: 'Slick Silver', mode: 'light', colors: ['#ffffff', '#eef0f3', '#d5d9e0'], accent: '#56627a', style: 'aero' },
+  slicknight:  { name: 'Slick Night',  mode: 'dark',  colors: ['#0d141e', '#152335', '#1f3a5a'], accent: '#4ea3ff', style: 'aero' }
 };
 const activeSkin = () => SKINS[S('skin')] || null;
 const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);

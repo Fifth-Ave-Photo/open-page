@@ -589,25 +589,41 @@ body.skinned #chrome { backdrop-filter: saturate(1.15); }
 body.skinned .tab.active { box-shadow: 0 1px 0 rgba(255,255,255,.06) inset; }
 body.skinned.vtabs #sidebar { background: var(--bar); }
 body.skinned.has-spaces.vtabs #sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--space) 10%, var(--bar)), var(--bar)); }
-/* Slick (aero): glossy white glass over the skin gradient */
-body.skin-aero { --hi: rgba(255,255,255,.95); --rim: rgba(255,255,255,.85); --text: #16202c; --muted: #5a6778; }
-body.skin-aero #chrome { background: linear-gradient(180deg, rgba(255,255,255,.96) 0%, rgba(246,251,255,.80) 40%, rgba(214,232,250,.72) 41%, rgba(226,239,252,.62) 100%);
-  border-bottom-color: rgba(120,160,210,.45); box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(255,255,255,.7), 0 2px 10px rgba(50,100,170,.14); backdrop-filter: blur(20px) saturate(1.4); }
+/* Slick (aero): glossy glass over the skin gradient, tinted by --aero (the skin's last color) */
+body.skin-aero { --hi: rgba(255,255,255,.95); --rim: rgba(255,255,255,.85); --text: #16202c; --muted: #5a6778;
+  --aero-edge: color-mix(in srgb, var(--aero) 55%, #5a7090); --aero-mid: color-mix(in srgb, var(--aero) 70%, white); }
+body.skin-aero #chrome { background: linear-gradient(180deg, rgba(255,255,255,.96) 0%, rgba(255,255,255,.80) 40%, color-mix(in srgb, var(--aero-mid) 75%, transparent) 41%, color-mix(in srgb, var(--aero) 45%, rgba(255,255,255,.6)) 100%);
+  border-bottom-color: color-mix(in srgb, var(--aero-edge) 55%, transparent); box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(255,255,255,.7), 0 2px 10px color-mix(in srgb, var(--aero-edge) 22%, transparent); backdrop-filter: blur(20px) saturate(1.4); }
 body.skin-aero .tab { border-radius: 9px 9px 0 0; border: 1px solid transparent; }
-body.skin-aero .tab:hover { background: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.7) 48%, rgba(215,232,250,.7) 52%, rgba(255,255,255,.6) 100%); border-color: rgba(255,255,255,.8); }
-body.skin-aero .tab.active { background: linear-gradient(180deg, #ffffff 0%, #fbfdff 48%, #e3eefb 52%, #f2f8ff 100%);
-  border-color: rgba(120,160,210,.55); border-bottom-color: transparent; box-shadow: inset 0 1px 0 #fff, 0 -2px 10px rgba(60,120,200,.18); }
+body.skin-aero .tab:hover { background: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.7) 48%, color-mix(in srgb, var(--aero-mid) 70%, transparent) 52%, rgba(255,255,255,.6) 100%); border-color: rgba(255,255,255,.8); }
+body.skin-aero .tab.active { background: linear-gradient(180deg, #ffffff 0%, #fdfeff 48%, color-mix(in srgb, var(--aero) 45%, white) 52%, color-mix(in srgb, var(--aero) 18%, white) 100%);
+  border-color: color-mix(in srgb, var(--aero-edge) 60%, transparent); border-bottom-color: transparent; box-shadow: inset 0 1px 0 #fff, 0 -2px 10px color-mix(in srgb, var(--accent) 18%, transparent); }
 body.skin-aero .icon { border-radius: 8px; }
-body.skin-aero .icon:hover:not(:disabled) { background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(220,234,250,.7));
-  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(140,175,220,.45), 0 0 10px rgba(80,150,240,.25); }
-body.skin-aero #addressForm { background: linear-gradient(180deg, #fff, rgba(250,252,255,.92)); border-color: rgba(140,170,210,.45);
-  box-shadow: inset 0 1px 2px rgba(40,70,120,.10), 0 1px 0 rgba(255,255,255,.9); }
+body.skin-aero .icon:hover:not(:disabled) { background: linear-gradient(180deg, rgba(255,255,255,.95), color-mix(in srgb, var(--aero) 55%, rgba(255,255,255,.7)));
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px color-mix(in srgb, var(--aero-edge) 50%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent); }
+body.skin-aero #addressForm { background: linear-gradient(180deg, #fff, rgba(250,252,255,.92)); border-color: color-mix(in srgb, var(--aero-edge) 50%, transparent);
+  box-shadow: inset 0 1px 2px rgba(40,60,90,.10), 0 1px 0 rgba(255,255,255,.9); }
 body.skin-aero #addressForm:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 30%, transparent); }
-body.skin-aero.vtabs #sidebar { background: linear-gradient(90deg, rgba(255,255,255,.65), rgba(255,255,255,.38)); backdrop-filter: blur(18px) saturate(1.3); }
+body.skin-aero.vtabs #sidebar { background: linear-gradient(90deg, rgba(255,255,255,.65), color-mix(in srgb, var(--aero) 30%, rgba(255,255,255,.38))); backdrop-filter: blur(18px) saturate(1.3); }
 body.skin-aero #vtabs .tab { border-radius: 9px; }
-body.skin-aero #vtabs .tab.active { border-bottom-color: rgba(150,180,215,.45); }
-body.skin-aero #menu, body.skin-aero .card { box-shadow: inset 0 1px 0 #fff, 0 14px 36px rgba(40,80,140,.18); border-color: rgba(150,180,215,.4); }
+body.skin-aero #vtabs .tab.active { border-bottom-color: color-mix(in srgb, var(--aero-edge) 60%, transparent); }
+body.skin-aero #menu, body.skin-aero .card { box-shadow: inset 0 1px 0 #fff, 0 14px 36px color-mix(in srgb, var(--aero-edge) 22%, transparent); border-color: color-mix(in srgb, var(--aero-edge) 40%, transparent); }
+/* Slick Night: the same gloss on smoked dark glass */
+body.skin-aero.aero-dark { --hi: rgba(255,255,255,.35); --rim: rgba(255,255,255,.22); --text: #eef3fa; --muted: rgba(225,235,248,.66);
+  --aero-edge: color-mix(in srgb, var(--aero) 60%, #000); }
+body.skin-aero.aero-dark #chrome { background: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.07) 40%, color-mix(in srgb, var(--aero) 28%, rgba(0,0,0,.25)) 41%, color-mix(in srgb, var(--aero) 18%, rgba(0,0,0,.30)) 100%);
+  border-bottom-color: rgba(255,255,255,.10); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 2px 12px rgba(0,0,0,.35); }
+body.skin-aero.aero-dark .tab:hover { background: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.08) 48%, rgba(255,255,255,.03) 52%, rgba(255,255,255,.06) 100%); border-color: rgba(255,255,255,.14); }
+body.skin-aero.aero-dark .tab.active { background: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.12) 48%, color-mix(in srgb, var(--aero) 40%, rgba(0,0,0,.2)) 52%, color-mix(in srgb, var(--aero) 30%, rgba(0,0,0,.15)) 100%);
+  border-color: rgba(255,255,255,.18); border-bottom-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 -2px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+body.skin-aero.aero-dark .icon:hover:not(:disabled) { background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,.05));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 0 1px rgba(255,255,255,.12), 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+body.skin-aero.aero-dark #addressForm { background: linear-gradient(180deg, rgba(0,0,0,.40), rgba(0,0,0,.28)); border-color: rgba(255,255,255,.14);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,.4), 0 1px 0 rgba(255,255,255,.10); }
+body.skin-aero.aero-dark.vtabs #sidebar { background: linear-gradient(90deg, rgba(255,255,255,.08), color-mix(in srgb, var(--aero) 20%, rgba(0,0,0,.2))); }
+body.skin-aero.aero-dark #menu, body.skin-aero.aero-dark .card { box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 14px 36px rgba(0,0,0,.45); border-color: rgba(255,255,255,.12); }
 .skin-pv.aero::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 50%; background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.25)); }
+.skin-pv.aero.dark::after { background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.04)); }
 .skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-top: 10px; }
 .skin-opt { padding: 6px; border-radius: 12px; border: 2px solid transparent; text-align: center; color: var(--muted); font-size: 12px; }
 .skin-opt:hover { color: var(--text); }
