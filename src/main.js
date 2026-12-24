@@ -1965,10 +1965,12 @@ async function weatherNow() {
   if (wxCache.key === key && Date.now() - wxCache.at < 20 * 60 * 1000) return wxCache.data;
   try {
     const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, current: 'temperature_2m,weather_code,is_day',
-      daily: 'temperature_2m_max,temperature_2m_min', forecast_days: '1', timezone: 'auto', temperature_unit: unit === 'f' ? 'fahrenheit' : 'celsius' });
+      daily: 'temperature_2m_max,temperature_2m_min,weather_code', forecast_days: '5', timezone: 'auto', temperature_unit: unit === 'f' ? 'fahrenheit' : 'celsius' });
     const j = await getJSON('https://api.open-meteo.com/v1/forecast?' + q);
     const data = { place: p.name, unit, temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, day: !!j.current.is_day,
-      hi: Math.round(j.daily.temperature_2m_max[0]), lo: Math.round(j.daily.temperature_2m_min[0]), at: Date.now() };
+      hi: Math.round(j.daily.temperature_2m_max[0]), lo: Math.round(j.daily.temperature_2m_min[0]), at: Date.now(),
+      days: (j.daily.time || []).slice(0, 5).map((d, i) => ({ date: String(d), code: j.daily.weather_code ? j.daily.weather_code[i] : 3,
+        hi: Math.round(j.daily.temperature_2m_max[i]), lo: Math.round(j.daily.temperature_2m_min[i]) })) };
     wxCache = { key, at: Date.now(), data };
     return data;
   } catch (e) { return wxCache.key === key && wxCache.data ? wxCache.data : { error: 'offline', place: p.name }; }
@@ -2009,6 +2011,9 @@ const ALLOWED = {
   tempUnit: ['auto', 'c', 'f'],
   widgetsPlace: ['below', 'above', 'side'],
   clockStyle: ['digital', 'analog', 'minimal', 'flip', 'lcd'],
+  weatherStyle: ['card', 'big', 'compact', 'forecast'],
+  calendarStyle: ['month', 'day', 'week'],
+  notesStyle: ['plain', 'sticky', 'lined', 'checklist'],
   secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9'],
   language: ['auto', ...Object.keys(i18n.LANGS)]
 };

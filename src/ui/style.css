@@ -370,10 +370,62 @@ button.wg-wx.empty:hover { background: var(--tab-hover); }
 .wg-cal .cal i { font-style: normal; padding: 3px 0; border-radius: 6px; font-variant-numeric: tabular-nums; }
 .wg-cal .cal i.h { color: var(--muted); font-size: 10px; }
 .wg-cal .cal i.today { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.wx-big { flex-direction: column; align-items: flex-start; gap: 2px; }
+.wg-wx.wx-big .top { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.wg-wx.wx-big .top .wx-ic { width: 40px; height: 40px; }
+.wg-wx.wx-big .top b { font-size: 44px; font-weight: 300; line-height: 1; letter-spacing: -1px; }
+.wx-big .cond { font-weight: 600; color: var(--text); font-size: 13px; }
+.wg-wx.wx-compact { flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; }
+.wg-wx.wx-compact .wx-ic { width: 22px; height: 22px; }
+.wg-wx.wx-compact b { font-size: 15px; }
+.wx-compact span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg-wx.wx-forecast { flex-direction: column; align-items: stretch; gap: 8px; }
+.wg-wx.wx-forecast .now { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.wg-wx.wx-forecast .now .wx-ic { width: 30px; height: 30px; }
+.wg-wx.wx-forecast .now b { font-size: 22px; }
+.wx-forecast .now > span { font-size: 11.5px; line-height: 1.3; }
+.wx-forecast ul { list-style: none; margin: 0; padding: 6px 0 0; border-top: 1px solid var(--line); display: grid; gap: 3px; }
+.wx-forecast li { display: grid; grid-template-columns: 1fr 20px 30px 26px; align-items: center; gap: 6px; font-size: 12px; }
+.wg-wx.wx-forecast li .wx-ic { width: 18px; height: 18px; }
+.wg-wx.wx-forecast li b { text-align: right; font-weight: 600; font-size: 12.5px; }
+.wx-forecast li i { font-style: normal; color: var(--muted); text-align: right; }
+.wg-cal.cal-day { align-items: center; padding: 0 0 10px; overflow: hidden; gap: 0; }
+.cal-day em { display: block; align-self: stretch; text-align: center; font-style: normal; font-weight: 700; font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+  padding: 6px 0; background: #e5484d; color: #fff; margin-bottom: 0; }
+.cal-day b { font-size: 54px; font-weight: 300; line-height: 1.1; margin: 4px 0 0; }
+.cal-day span { font-size: 12px; color: var(--muted); }
+.cal-week .hd { font-size: 12.5px; margin-bottom: 6px; }
+.cal-week ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-week li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 0; border-radius: 8px; }
+.cal-week li span { font-size: 10px; color: var(--muted); }
+.cal-week li b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.cal-week li.today { background: var(--accent); }
+.cal-week li.today span, .cal-week li.today b { color: var(--on-accent); }
+.wg-note.note-sticky { background: linear-gradient(180deg, #fff3a6, #fde88a) !important; border-color: #e9cf5b !important; transform: rotate(-.6deg);
+  box-shadow: 0 6px 12px -6px rgba(120,90,0,.45) !important; }
+.wg-note.note-sticky textarea { color: #4a3b00 !important; font-family: "Segoe Print", "Bradley Hand", "Marker Felt", "Comic Sans MS", ui-rounded, system-ui, sans-serif; font-size: 13.5px; }
+.wg-note.note-sticky textarea::placeholder { color: #8a7420 !important; }
+.wg-note.note-lined { background: #fffdf7 !important; border-color: #e4dccb !important; }
+.wg-note.note-lined textarea { color: #2c2a26 !important; line-height: 25px; padding-top: 2px; padding-left: 26px;
+  background: linear-gradient(90deg, transparent 18px, rgba(229,72,77,.45) 18px, rgba(229,72,77,.45) 19px, transparent 19px),
+    repeating-linear-gradient(180deg, transparent 0 24px, rgba(90,130,200,.3) 24px 25px) !important; background-attachment: local !important; }
+.note-checklist { padding: 6px 8px 8px; }
+.note-checklist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.note-checklist li { display: flex; align-items: flex-start; gap: 8px; padding: 4px 2px; font-size: 12.5px; border-radius: 6px; }
+.wg .note-checklist li span, .note-checklist.wg li span { color: var(--text); font-size: 12.5px; flex: 1; word-break: break-word; line-height: 18px; }
+.note-checklist li.done span { text-decoration: line-through; color: var(--muted); }
+.note-checklist .ck { flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent; padding: 0; cursor: pointer; position: relative; }
+.note-checklist li.done .ck { background: var(--accent); border-color: var(--accent); }
+.note-checklist li.done .ck::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.note-checklist .rm { border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; font-size: 15px; line-height: 16px; padding: 0 2px; }
+.note-checklist li:hover .rm, .note-checklist .rm:focus-visible { opacity: 1; }
+.note-checklist input { width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+.note-checklist input:focus { border-style: solid; border-color: var(--accent); }
 .wg-note { padding: 0; }
 .wg-note textarea { width: 100%; min-height: 90px; resize: vertical; padding: 10px 12px; border: 0; background: transparent; color: var(--text);
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; outline: none; user-select: text; }
 .wg-note textarea::placeholder { color: var(--muted); }
+.wg-note textarea { min-height: 112px; scrollbar-width: thin; }
 .wg-note:focus-within { border-color: var(--accent); }
 body.theme-glass .wg { border-color: var(--rim); border-radius: 16px; box-shadow: inset 0 1px 0 var(--hi); }
 body.skin-aero .wg { background: linear-gradient(180deg, rgba(255,255,255,.95) 0, rgba(255,255,255,.7) 22px, color-mix(in srgb, var(--aero) 25%, rgba(255,255,255,.6)) 23px, rgba(255,255,255,.65) 100%); box-shadow: inset 0 1px 0 #fff; }

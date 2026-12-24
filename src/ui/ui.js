@@ -258,6 +258,69 @@ function wxLabel(code) {
   if (code <= 48) return 'Fog'; if (code <= 57) return 'Drizzle'; if (code <= 67) return 'Rain'; if (code <= 77) return 'Snow';
   if (code <= 82) return 'Showers'; if (code <= 86) return 'Snow showers'; return 'Thunderstorm';
 }
+const WEATHER_STYLES = [['card', 'Card'], ['big', 'Big'], ['compact', 'Compact'], ['forecast', '5-day']];
+const CALENDAR_STYLES = [['month', 'Month'], ['day', 'Today'], ['week', 'Week']];
+const NOTES_STYLES = [['plain', 'Plain'], ['sticky', 'Sticky note'], ['lined', 'Lined paper'], ['checklist', 'Checklist']];
+const pickStyle = (list, v) => (list.some(([k]) => k === v) ? v : list[0][0]);
+function weatherHTML() {
+  const w = wxData, style = pickStyle(WEATHER_STYLES, settings.weatherStyle), cls = 'wg wg-wx wx-' + style;
+  if (!settings.weatherPlace) return `<button class="${cls} empty" data-wg-open="settings">${wxIcon(2, true)}<span>${esc(tr$('Set your city for weather'))}</span></button>`;
+  if (!w || w.error) return `<div class="${cls} empty">${wxIcon(3, true)}<span>${esc(w && w.error === 'offline' ? tr$('Weather unavailable') : tr$('Loading weather…'))}</span></div>`;
+  const deg = `°${w.unit.toUpperCase()}`, label = esc(tr$(wxLabel(w.code)));
+  if (style === 'big') return `<div class="${cls}" title="${esc(w.place)}"><div class="top">${wxIcon(w.code, w.day)}<b>${w.temp}°</b></div>
+    <span class="cond">${label}</span><span>H ${w.hi}° · L ${w.lo}°</span><span class="pl">${esc(w.place)}</span></div>`;
+  if (style === 'compact') return `<div class="${cls}" title="${esc(w.place)} · ${label} · H ${w.hi}° L ${w.lo}°">${wxIcon(w.code, w.day)}<b>${w.temp}${deg}</b><span>${label}</span></div>`;
+  if (style === 'forecast') {
+    const loc = navigator.language || undefined;
+    const days = (w.days && w.days.length ? w.days : [{ date: '', code: w.code, hi: w.hi, lo: w.lo }]).map((d, i) => {
+      const name = i === 0 ? tr$('Today') : d.date ? new Date(d.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short' }) : '';
+      return `<li><span>${esc(name)}</span>${wxIcon(d.code, true)}<b>${d.hi}°</b><i>${d.lo}°</i></li>`;
+    }).join('');
+    return `<div class="${cls}" title="${esc(w.place)}"><div class="now">${wxIcon(w.code, w.day)}<b>${w.temp}${deg}</b><span>${label}<br><span class="pl">${esc(w.place)}</span></span></div><ul>${days}</ul></div>`;
+  }
+  return `<div class="${cls}" title="${esc(w.place)}">${wxIcon(w.code, w.day)}<div><b>${w.temp}${deg}</b>
+    <span>${label}</span><span>H ${w.hi}° · L ${w.lo}°</span><span class="pl">${esc(w.place)}</span></div></div>`;
+}
+function calendarHTML(now, loc) {
+  const style = pickStyle(CALENDAR_STYLES, settings.calendarStyle);
+  let firstDay = 7;   // 1 = Monday … 7 = Sunday, from the system's region
+  try { const l = new Intl.Locale(loc); const wi = l.getWeekInfo ? l.getWeekInfo() : l.weekInfo; if (wi && wi.firstDay) firstDay = wi.firstDay; } catch {}
+  const mondayFirst = firstDay === 1;
+  if (style === 'day') {
+    return `<div class="wg wg-cal cal-day"><em>${esc(now.toLocaleDateString(loc, { month: 'long' }))}</em><b>${now.getDate()}</b>
+      <span>${esc(now.toLocaleDateString(loc, { weekday: 'long' }))}</span></div>`;
+  }
+  if (style === 'week') {
+    const start = new Date(now); start.setDate(now.getDate() - ((now.getDay() + (mondayFirst ? 6 : 0)) % 7));
+    const cells = [...Array(7)].map((_, i) => { const d = new Date(start); d.setDate(start.getDate() + i);
+      const today = d.toDateString() === now.toDateString();
+      return `<li class="${today ? 'today' : ''}"><span>${esc(d.toLocaleDateString(loc, { weekday: 'narrow' }))}</span><b>${d.getDate()}</b></li>`; }).join('');
+    return `<div class="wg wg-cal cal-week"><b class="hd">${esc(now.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' }))}</b><ul>${cells}</ul></div>`;
+  }
+  const y = now.getFullYear(), m = now.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+  const lead = (first.getDay() + (mondayFirst ? 6 : 0)) % 7;
+  const names = [...Array(7)].map((_, i) => new Date(2024, 0, (mondayFirst ? 1 : 7) + i).toLocaleDateString(loc, { weekday: 'narrow' }));
+  let cells = names.map(n => `<i class="h">${esc(n)}</i>`).join('') + '<i></i>'.repeat(lead);
+  for (let d = 1; d <= days; d++) cells += `<i class="${d === now.getDate() ? 'today' : ''}">${d}</i>`;
+  return `<div class="wg wg-cal"><b>${esc(now.toLocaleDateString(loc, { month: 'long', year: 'numeric' }))}</b><div class="cal">${cells}</div></div>`;
+}
+// Checklist items are lines of the same note; a done item starts with "[x] ".
+const noteItems = () => String(settings.widgetNote || '').split('\n').filter(l => l.trim()).map(l => ({ done: /^\[x\] /i.test(l), text: l.replace(/^\[[x ]\] /i, '') }));
+function saveItems(items) {
+  settings.widgetNote = items.map(i => (i.done ? '[x] ' : '') + i.text).join('\n').slice(0, 2000);
+  api.saveNote(settings.widgetNote);
+  const box = widgetBox(), el = box && box.querySelector('.wg-note'); if (el) el.outerHTML = notesHTML();
+}
+function notesHTML() {
+  const style = pickStyle(NOTES_STYLES, settings.notesStyle);
+  if (style === 'checklist') {
+    const items = noteItems();
+    const lis = items.map((it, i) => `<li class="${it.done ? 'done' : ''}"><button class="ck" data-ck="${i}" aria-pressed="${it.done}" aria-label="${esc(it.text)}"></button>
+      <span>${esc(it.text)}</span><button class="rm" data-rm="${i}" aria-label="${esc(tr$('Remove'))}">×</button></li>`).join('');
+    return `<div class="wg wg-note note-checklist"><ul>${lis}</ul><input id="wgAdd" type="text" maxlength="200" placeholder="${esc(tr$('Add a to-do'))}"></div>`;
+  }
+  return `<div class="wg wg-note note-${style}"><textarea id="wgNote" spellcheck="true" placeholder="${esc(tr$('Notes'))}" maxlength="2000">${esc(String(settings.widgetNote || '').replace(/^\[x\] /gim, '✓ '))}</textarea></div>`;
+}
 const CLOCK_STYLES = [['digital', 'Digital'], ['analog', 'Analog'], ['minimal', 'Minimal'], ['flip', 'Flip'], ['lcd', 'LCD']];
 function clockParts(now, loc) {
   const parts = new Intl.DateTimeFormat(loc, { hour: 'numeric', minute: '2-digit' }).formatToParts(now);
@@ -299,25 +362,9 @@ function clockHTML(now, loc) {
 function widgetHTML(id) {
   const now = new Date(), loc = uiLocale();
   if (id === 'clock') return clockHTML(now, loc);
-  if (id === 'weather') {
-    const w = wxData;
-    if (!settings.weatherPlace) return `<button class="wg wg-wx empty" data-wg-open="settings">${wxIcon(2, true)}<span>${esc(tr$('Set your city for weather'))}</span></button>`;
-    if (!w || w.error) return `<div class="wg wg-wx empty">${wxIcon(3, true)}<span>${esc(w && w.error === 'offline' ? tr$('Weather unavailable') : tr$('Loading weather…'))}</span></div>`;
-    return `<div class="wg wg-wx" title="${esc(w.place)}">${wxIcon(w.code, w.day)}<div><b>${w.temp}°${w.unit.toUpperCase()}</b>
-      <span>${esc(tr$(wxLabel(w.code)))}</span><span>H ${w.hi}° · L ${w.lo}°</span><span class="pl">${esc(w.place)}</span></div></div>`;
-  }
-  if (id === 'calendar') {
-    const y = now.getFullYear(), m = now.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
-    let firstDay = 7;   // 1 = Monday … 7 = Sunday, from the system's region
-    try { const l = new Intl.Locale(loc); const wi = l.getWeekInfo ? l.getWeekInfo() : l.weekInfo; if (wi && wi.firstDay) firstDay = wi.firstDay; } catch {}
-    const mondayFirst = firstDay === 1;
-    const lead = (first.getDay() + (mondayFirst ? 6 : 0)) % 7;
-    const names = [...Array(7)].map((_, i) => new Date(2024, 0, (mondayFirst ? 1 : 7) + i).toLocaleDateString(loc, { weekday: 'narrow' }));
-    let cells = names.map(n => `<i class="h">${esc(n)}</i>`).join('') + '<i></i>'.repeat(lead);
-    for (let d = 1; d <= days; d++) cells += `<i class="${d === now.getDate() ? 'today' : ''}">${d}</i>`;
-    return `<div class="wg wg-cal"><b>${esc(now.toLocaleDateString(loc, { month: 'long', year: 'numeric' }))}</b><div class="cal">${cells}</div></div>`;
-  }
-  if (id === 'notes') return `<div class="wg wg-note"><textarea id="wgNote" spellcheck="true" placeholder="${esc(tr$('Notes'))}" maxlength="2000">${esc(settings.widgetNote || '')}</textarea></div>`;
+  if (id === 'weather') return weatherHTML();
+  if (id === 'calendar') return calendarHTML(now, loc);
+  if (id === 'notes') return notesHTML();
   return '';
 }
 function widgetBox() { return document.querySelector('#sbWidgets:not([hidden]), #wbar:not([hidden])'); }
@@ -339,7 +386,7 @@ function renderWidgets() {
   clearInterval(clockTimer); clockTimer = 0;
   if (!box) { clearInterval(wxTimer); wxTimer = 0; wxKey = ''; return; }
   // keep the note box (and its cursor) if you're typing in it
-  const typing = was === box && document.activeElement && document.activeElement.id === 'wgNote';
+  const typing = was === box && document.activeElement && ['wgNote', 'wgAdd'].includes(document.activeElement.id);
   if (!typing) box.innerHTML = list.map(widgetHTML).join('');
   if (list.includes('clock') || list.includes('calendar')) {
     const secs = ['analog', 'lcd'].includes(settings.clockStyle);   // these show seconds
@@ -363,10 +410,20 @@ async function loadWeather() {
   for (const el of [$('#sbWidgets'), $('#wbar')]) {
     el.addEventListener('input', (e) => {
       if (e.target.id !== 'wgNote') return;
-      settings.widgetNote = e.target.value;
-      clearTimeout(noteTimer); noteTimer = setTimeout(() => api.saveNote(e.target.value), 400);
+      settings.widgetNote = e.target.value.replace(/^✓ /gm, '[x] ');   // ticked checklist items show as ✓
+      clearTimeout(noteTimer); noteTimer = setTimeout(() => api.saveNote(settings.widgetNote), 400);
     });
-    el.addEventListener('click', (e) => { if (e.target.closest('[data-wg-open]')) api.send('openPage', 'settings'); });
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-wg-open]')) return api.send('openPage', 'settings');
+      const ck = e.target.closest('[data-ck]'), rm = e.target.closest('[data-rm]');
+      if (ck || rm) { const items = noteItems(); if (ck) { const it = items[+ck.dataset.ck]; if (it) it.done = !it.done; } else items.splice(+rm.dataset.rm, 1); saveItems(items); }
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.target.id !== 'wgAdd' || e.key !== 'Enter') return;
+      const text = e.target.value.replace(/\s+/g, ' ').trim(); if (!text) return;
+      saveItems([...noteItems(), { done: false, text }]);
+      const inp = widgetBox() && widgetBox().querySelector('#wgAdd'); if (inp) inp.focus();
+    });
   }
 }
 
@@ -975,6 +1032,9 @@ function renderSettings() {
       ${set('Widgets', 'Clock, weather, calendar and notes in a side bar. Weather uses Open-Meteo: only your city’s location is sent, and only while Weather is on.',
         `<div class="wg-picks">${WIDGET_LIST.map(([id, l]) => `<label class="wg-pick"><input type="checkbox" data-widget="${id}" ${(s.widgets || []).includes(id) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`)}
       ${(s.widgets || []).includes('clock') ? set('Clock style', '', seg('clockStyle', CLOCK_STYLES, s.clockStyle || 'digital')) : ''}
+      ${(s.widgets || []).includes('weather') ? set('Weather style', '', seg('weatherStyle', WEATHER_STYLES, s.weatherStyle || 'card')) : ''}
+      ${(s.widgets || []).includes('calendar') ? set('Calendar style', '', seg('calendarStyle', CALENDAR_STYLES, s.calendarStyle || 'month')) : ''}
+      ${(s.widgets || []).includes('notes') ? set('Notes style', '', seg('notesStyle', NOTES_STYLES, s.notesStyle || 'plain')) : ''}
       ${(s.widgets || []).length ? set('Where widgets go', s.tabLayout === 'left' || s.tabLayout === 'right'
           ? 'Above or below your tabs, or in their own bar on the other side, so both sides are open.' : 'With tabs on top, widgets get their own bar on the right. Put tabs on the left or right for more choices.',
         s.tabLayout === 'left' || s.tabLayout === 'right' ? seg('widgetsPlace', [['above', 'Above tabs'], ['below', 'Below tabs'], ['side', 'Other side']], s.widgetsPlace || 'below') : '') : ''}
