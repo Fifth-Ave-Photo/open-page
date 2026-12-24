@@ -44,6 +44,8 @@
       <button id="shield" class="icon" title="Ad blocker">
         <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg>
         <span id="blocked"></span></button>
+      <button id="aiBtn" class="icon" title="AI assistant (Ctrl+Shift+L)">
+        <svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></button>
       <button id="dlBtn" class="icon" title="Downloads">
         <svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></svg>
         <span id="dlDot" hidden></span></button>
@@ -99,7 +101,12 @@
     <button data-act="savePage">Save page as… <kbd>Ctrl+S</kbd></button>
     <button data-act="zoomIn">Zoom in <kbd>Ctrl +</kbd></button>
     <button data-act="zoomOut">Zoom out <kbd>Ctrl −</kbd></button>
+    <hr>
+    <button data-panel-dock="ai">AI assistant <kbd>Ctrl+Shift+L</kbd></button>
     <button data-act="devtools">Developer tools <kbd>F12</kbd></button>
+    <button data-act="devConsole">JavaScript console <kbd>Ctrl+Alt+J</kbd></button>
+    <button data-act="devInspect">Inspect element <kbd>Ctrl+Shift+C</kbd></button>
+    <button data-act="viewSource">View page source <kbd>Ctrl+U</kbd></button>
     <hr>
     <button data-panel="settings">Settings <kbd>Ctrl+,</kbd></button>
   </div>

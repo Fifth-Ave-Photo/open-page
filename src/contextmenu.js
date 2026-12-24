@@ -62,6 +62,7 @@ function attach(wc, ctx) {
       const text = p.selectionText.trim();
       t.push({ label: 'Copy', role: 'copy' });
       t.push({ label: `Search for “${truncate(text)}”`, click: () => ctx.openTab(ctx.searchUrl(text), { background: false }) });
+      if (ctx.askAI) t.push({ label: 'Ask AI about this', click: () => ctx.askAI(text) });
       sep();
     }
 

@@ -33,8 +33,11 @@ contextBridge.exposeInMainWorld('openPage', {
   getWeather: () => ipcRenderer.invoke('getWeather'),
   setWeatherCity: (name) => ipcRenderer.invoke('setWeatherCity', name),
   saveNote: (text) => ipcRenderer.send('saveNote', text),
+  aiAsk: (req) => ipcRenderer.invoke('aiAsk', req),
+  aiModels: () => ipcRenderer.invoke('aiModels'),
+  aiSetKey: (key) => ipcRenderer.invoke('aiSetKey', key),
   on: (channel, cb) => {
-    if (!['tabs', 'downloads', 'focus', 'settings', 'update', 'extensions', 'panelWidth', 'pageTab', 'extAction', 'split', 'toast'].includes(channel)) return;
+    if (!['tabs', 'downloads', 'focus', 'settings', 'update', 'extensions', 'panelWidth', 'pageTab', 'extAction', 'split', 'toast', 'aiRun'].includes(channel)) return;
     ipcRenderer.on(channel, (_, payload) => cb(payload));
   }
 });

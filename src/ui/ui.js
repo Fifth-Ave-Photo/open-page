@@ -829,6 +829,7 @@ $('#menu').addEventListener('click', (e) => {
   if (!b) return;
   $('#menu').hidden = true;
   if (b.dataset.panel) { api.send('panel', false); return api.send('openPage', b.dataset.panel); }
+  if (b.dataset.panelDock) return openPanel(b.dataset.panelDock);
   api.send('panel', false);
   api.send(b.dataset.act);
 });
@@ -840,9 +841,10 @@ async function openPanel(kind) {
   panelKind = kind;
   $('#menu').hidden = true;
   $('#panel').hidden = false;
-  $('#panelTitle').textContent = { history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', extensions: 'Extensions', about: 'About Open Page', report: 'Report a Problem' }[kind];
+  $('#panelTitle').textContent = { history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', extensions: 'Extensions', about: 'About Open Page', report: 'Report a Problem', ai: 'AI Assistant' }[kind];
   $('#panelClear').hidden = kind !== 'history';
-  $('#panelSearch').hidden = ['downloads', 'extensions', 'about', 'report'].includes(kind);
+  $('#panelSearch').hidden = ['downloads', 'extensions', 'about', 'report', 'ai'].includes(kind);
+  document.body.classList.toggle('pk-ai', kind === 'ai');
   $('#panelSearch').placeholder = kind === 'settings' ? 'Search settings' : 'Search';
   document.body.classList.toggle('pk-settings', kind === 'settings');
   api.send('panel', true);
@@ -850,6 +852,7 @@ async function openPanel(kind) {
   if (kind === 'about') { settingsMeta = await api.getSettings(); renderAbout(); aboutAutoCheck(); return; }
   if (kind === 'report') { reportInfo = await api.reportInfo(); reportSent = false; return renderReport(); }
   if (kind === 'settings') { settingsMeta = await api.getSettings(); applySettings(settingsMeta.settings); aboutAutoCheck(); return; }
+  if (kind === 'ai') { renderAI(); const q = $('#aiQ'); if (q) setTimeout(() => q.focus(), 50); return; }
   panelData = await api.getData();
   renderPanel();
 }
@@ -871,6 +874,138 @@ $('#panelClear').onclick = () => {
   panelData.history = [];
   renderPanel();
 };
+
+/* ---------------- AI assistant panel ---------------- */
+// Talks to the person's own AI provider through the main process (which holds the key).
+const AI_PROVIDERS = [['openai', 'OpenAI'], ['anthropic', 'Anthropic (Claude)'], ['gemini', 'Google Gemini'], ['custom', 'Other (OpenAI-compatible)']];
+const AI_KEY_LINKS = { openai: 'https://platform.openai.com/api-keys', anthropic: 'https://console.anthropic.com/settings/keys', gemini: 'https://aistudio.google.com/apikey' };
+const AI_ACTIONS = [['summarize', 'Summarize page'], ['keypoints', 'Key points'], ['simplify', 'Explain simply'], ['explain', 'Explain selection'], ['translate', 'Translate']];
+let aiChatLog = [], aiBusy = false, aiUsePage = true;
+const aiReady = () => settings.aiProvider && settings.aiProvider !== 'none' && settings.aiModel && (settings.aiHasKey || settings.aiProvider === 'custom');
+// Small, safe markdown: escape first, then bold, inline code, code blocks, bullets and paragraphs.
+function aiMarkdown(t) {
+  const blocks = String(t || '').split(/```/);
+  return blocks.map((b, i) => {
+    if (i % 2) return `<pre><code>${esc(b.replace(/^[a-z0-9+-]*\n/i, ''))}</code></pre>`;
+    let h = esc(b).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/^#{1,6} (.+)$/gm, '<b>$1</b>');
+    h = h.split(/\n{2,}/).map(p => {
+      const lines = p.split('\n');
+      if (lines.every(l => /^\s*([-*•]|\d+[.)])\s+/.test(l) || !l.trim())) return '<ul>' + lines.filter(l => l.trim()).map(l => `<li>${l.replace(/^\s*([-*•]|\d+[.)])\s+/, '')}</li>`).join('') + '</ul>';
+      return `<p>${lines.join('<br>')}</p>`;
+    }).join('');
+    return h;
+  }).join('');
+}
+function aiSetupHTML() {
+  const p = settings.aiProvider && settings.aiProvider !== 'none' ? settings.aiProvider : 'openai';
+  return `<div class="ai-setup">
+    <div class="ai-hero"><svg viewBox="0 0 24 24" class="ai-spark"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+      <b>${esc(tr$('Connect your AI'))}</b><span>${esc(tr$('Use your own API key. Open Page sends page text to your provider only when you ask about a page.'))}</span></div>
+    <label class="ai-f">${esc(tr$('Provider'))}<select class="sel" id="aiProv">${AI_PROVIDERS.map(([v, l]) => `<option value="${v}" ${p === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    ${p === 'custom' ? `<label class="ai-f">${esc(tr$('Server address'))}<input class="txt" id="aiUrl" placeholder="http://localhost:11434/v1" value="${esc(settings.aiBaseUrl || '')}"></label>` : ''}
+    <label class="ai-f">${esc(tr$('API key'))}${p === 'custom' ? ` <i>(${esc(tr$('optional'))})</i>` : ''}
+      <input class="txt" id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${settings.aiHasKey ? '•••••••• ' + esc(tr$('saved')) : esc(tr$('Paste your key'))}"></label>
+    ${AI_KEY_LINKS[p] ? `<a href="#" class="ai-link" data-open-url="${AI_KEY_LINKS[p]}">${esc(tr$('Get an API key'))} ↗</a>` : ''}
+    <label class="ai-f">${esc(tr$('Model'))}<div class="ai-model"><input class="txt" id="aiModel" list="aiModels" placeholder="${esc(tr$('Choose or type a model'))}" value="${esc(settings.aiModel || '')}">
+      <button class="ghost" id="aiLoad">${esc(tr$('Load models'))}</button></div><datalist id="aiModels"></datalist></label>
+    <div class="ai-row"><button class="btn" id="aiSave">${esc(tr$('Save'))}</button>${settings.aiHasKey ? `<button class="ghost danger" id="aiForget">${esc(tr$('Remove key'))}</button>` : ''}</div>
+    <p class="ai-fine">${esc(tr$('Your key is encrypted with your computer’s keychain and is never shown to websites.'))}</p></div>`;
+}
+function renderAI(force) {
+  if (panelKind !== 'ai') return;
+  const body = $('#panelBody');
+  if (!aiReady() || force === 'setup') { body.innerHTML = aiSetupHTML(); return; }
+  const prov = (AI_PROVIDERS.find(([v]) => v === settings.aiProvider) || [, ''])[1];
+  const log = aiChatLog.map(m => m.role === 'user'
+    ? `<div class="ai-msg me">${esc(m.label || m.content)}</div>`
+    : `<div class="ai-msg bot ${m.error ? 'err' : ''}">${m.error ? esc(m.content) : aiMarkdown(m.content)}${m.error ? '' : `<button class="ai-copy" data-aicopy="${aiChatLog.indexOf(m)}" title="${esc(tr$('Copy'))}">⧉</button>`}</div>`).join('');
+  body.innerHTML = `<div class="ai">
+    <div class="ai-acts">${AI_ACTIONS.map(([a, l]) => `<button class="chip" data-aiact="${a}" ${aiBusy ? 'disabled' : ''}>${esc(tr$(l))}</button>`).join('')}</div>
+    <div class="ai-log" id="aiLog">${log || `<div class="ai-empty">${esc(tr$('Ask anything about this page, or pick an action above. Select text on the page first to explain or translate just that part.'))}</div>`}
+      ${aiBusy ? `<div class="ai-msg bot busy"><i></i><i></i><i></i><button class="ghost sm" id="aiStop">${esc(tr$('Stop'))}</button></div>` : ''}</div>
+    <form class="ai-ask" id="aiForm"><textarea id="aiQ" rows="2" placeholder="${esc(tr$('Ask about this page…'))}" ${aiBusy ? 'disabled' : ''}></textarea><button class="btn" ${aiBusy ? 'disabled' : ''}>${esc(tr$('Send'))}</button></form>
+    <div class="ai-foot"><label><input type="checkbox" id="aiUsePage" ${aiUsePage ? 'checked' : ''}> ${esc(tr$('Include this page'))}</label>
+      <span>${esc(prov)} · ${esc(settings.aiModel)}</span><button class="ghost sm" id="aiNew">${esc(tr$('New chat'))}</button><button class="ghost sm" id="aiCfg">${esc(tr$('Setup'))}</button></div></div>`;
+  const lg = $('#aiLog'); if (lg) lg.scrollTop = lg.scrollHeight;
+}
+const AI_ERRORS = { setup: 'Set up the assistant first.', nokey: 'Add your API key first.', nomodel: 'Choose a model first.', stopped: 'Stopped.', empty: 'Type a question first.' };
+async function aiSend(req, label) {
+  if (aiBusy) return;
+  const history = aiChatLog.filter(m => !m.error).map(m => ({ role: m.role, content: m.content }));
+  aiChatLog.push({ role: 'user', content: req.question || label, label });
+  aiBusy = true; renderAI();
+  let r;
+  try { r = await api.aiAsk({ ...req, history, usePage: aiUsePage }); } catch (e) { r = { ok: false, error: e.message }; }
+  aiBusy = false;
+  if (r && r.ok) aiChatLog.push({ role: 'assistant', content: r.text || tr$('(No answer)') });
+  else {
+    const st = r && r.status, raw = (r && r.error) || 'error';
+    const msg = AI_ERRORS[raw] ? tr$(AI_ERRORS[raw]) : st === 401 || st === 403 ? tr$('Your API key was refused. Check it in Setup.') : st === 404 ? tr$('Model not found. Pick another in Setup.') : st === 429 ? tr$('Rate limit or quota reached at your provider. Try again later.') : tr$('Couldn’t reach your AI provider.') + ' ' + String(raw).slice(0, 180);
+    aiChatLog.push({ role: 'assistant', content: msg, error: true });
+  }
+  renderAI();
+  const q = $('#aiQ'); if (q) q.focus();
+}
+api.on('aiRun', (req) => { if (!req) return; const run = () => panelKind === 'ai' && aiReady() ? aiSend({ action: req.action, text: req.text }, (AI_ACTIONS.find(([a]) => a === req.action) || [, req.action])[1] + (req.text ? ': “' + req.text.slice(0, 80) + (req.text.length > 80 ? '…' : '') + '”' : '')) : renderAI(); setTimeout(run, 50); });
+$('#panelBody').addEventListener('click', async (e) => {
+  const t = e.target;
+  if (panelKind === 'settings') {
+    const da = t.closest('[data-devact]'); if (da) return api.send(da.dataset.devact);
+    if (t.id === 'devRestart') return api.send('relaunch');
+    if (t.id === 'aiOpenBtn') return api.send('aiPanel');
+    if (t.id === 'aiOffBtn') { await api.aiSetKey(''); await api.setSetting('aiProvider', 'none'); await api.setSetting('aiModel', ''); aiChatLog = []; return toast(tr$('AI assistant turned off')); }
+    return;
+  }
+  if (panelKind !== 'ai') return;
+  const act = t.closest('[data-aiact]'); if (act) { const l = (AI_ACTIONS.find(([a]) => a === act.dataset.aiact) || [, ''])[1]; return aiSend({ action: act.dataset.aiact }, tr$(l)); }
+  const cp = t.closest('[data-aicopy]'); if (cp) { const m = aiChatLog[+cp.dataset.aicopy]; if (m) { navigator.clipboard.writeText(m.content).catch(() => {}); toast(tr$('Copied')); } return; }
+  const link = t.closest('[data-open-url]'); if (link) { e.preventDefault(); return api.send('newTab', link.dataset.openUrl); }
+  if (t.id === 'aiStop') return api.send('aiStop');
+  if (t.id === 'aiNew') { aiChatLog = []; return renderAI(); }
+  if (t.id === 'aiCfg') return renderAI('setup');
+  if (t.id === 'aiForget') { await api.aiSetKey(''); settings.aiHasKey = false; toast(tr$('API key removed')); return renderAI('setup'); }
+  if (t.id === 'aiLoad') {
+    e.preventDefault();
+    await aiSaveForm(false);
+    t.disabled = true; t.textContent = tr$('Loading…');
+    const r = await api.aiModels();
+    t.disabled = false; t.textContent = tr$('Load models');
+    if (!r || !r.ok) return toast(r && (r.status === 401 || r.status === 403) ? tr$('Your API key was refused') : tr$('Couldn’t load models'));
+    $('#aiModels').innerHTML = r.models.map(m => `<option value="${esc(m)}">`).join('');
+    const inp = $('#aiModel'); if (inp && !inp.value && r.models[0]) inp.value = r.models[0];
+    toast(r.models.length + ' ' + tr$('models found')); if (inp) { inp.focus(); inp.select(); }
+    return;
+  }
+  if (t.id === 'aiSave') { e.preventDefault(); if (await aiSaveForm(true)) renderAI(); }
+});
+async function aiSaveForm(needAll) {
+  const prov = $('#aiProv') && $('#aiProv').value, key = $('#aiKey') && $('#aiKey').value.trim(), model = $('#aiModel') && $('#aiModel').value.trim(), url = $('#aiUrl') && $('#aiUrl').value.trim();
+  if (prov) { await api.setSetting('aiProvider', prov); settings.aiProvider = prov; }
+  if (url !== undefined && url !== null && $('#aiUrl')) { if (!(await api.setSetting('aiBaseUrl', url)) && url) { toast(tr$('Enter a server address starting with http:// or https://')); return false; } settings.aiBaseUrl = url; }
+  if (key) { const r = await api.aiSetKey(key); if (!r || !r.ok) { toast(r && r.error === 'nokeychain' ? tr$('Your system keychain isn’t available, so the key can’t be stored safely.') : tr$('That key doesn’t look right')); return false; } settings.aiHasKey = true; $('#aiKey').value = ''; }
+  if (model !== undefined && $('#aiModel')) { await api.setSetting('aiModel', model); settings.aiModel = model; }
+  if (needAll) {
+    if (prov !== 'custom' && !settings.aiHasKey) { toast(tr$('Add your API key')); return false; }
+    if (prov === 'custom' && !settings.aiBaseUrl) { toast(tr$('Add your server address')); return false; }
+    if (!settings.aiModel) { toast(tr$('Choose a model (Load models lists them)')); return false; }
+    toast(tr$('AI assistant is ready'));
+  }
+  return true;
+}
+$('#panelBody').addEventListener('change', (e) => {
+  if (panelKind !== 'ai') return;
+  if (e.target.id === 'aiProv') { aiSaveForm(false).then(() => renderAI('setup')); }
+  if (e.target.id === 'aiUsePage') aiUsePage = e.target.checked;
+});
+$('#panelBody').addEventListener('submit', (e) => {
+  if (panelKind !== 'ai' || e.target.id !== 'aiForm') return;
+  e.preventDefault();
+  const q = $('#aiQ').value.trim(); if (q) aiSend({ question: q }, q);
+});
+$('#panelBody').addEventListener('keydown', (e) => {
+  if (panelKind === 'ai' && e.target.id === 'aiQ' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#aiForm').requestSubmit(); }
+});
+$('#aiBtn').onclick = () => togglePanel('ai');
 
 const fmtSize = (b) => !b ? '' : b < 1e6 ? (b / 1e3).toFixed(0) + ' KB' : b < 1e9 ? (b / 1e6).toFixed(1) + ' MB' : (b / 1e9).toFixed(2) + ' GB';
 
@@ -1139,6 +1274,25 @@ function renderSettings() {
           `<option value="${z}" ${Number(s.defaultZoom) === z ? 'selected' : ''}>${z}%</option>`).join('')}</select>`)}
     </div>
 
+    <h3 id="secAI">AI assistant</h3>
+    <div class="card">
+      ${set('AI assistant', s.aiProvider && s.aiProvider !== 'none'
+          ? esc((AI_PROVIDERS.find(([v]) => v === s.aiProvider) || [, ''])[1]) + (s.aiModel ? ' · ' + esc(s.aiModel) : '') + (s.aiHasKey ? ' · ' + tr$('key saved') : '')
+          : 'Summarize, explain and ask about pages with your own OpenAI, Anthropic, Gemini or local (Ollama, LM Studio) API. Shortcut: ⌘⇧L / Ctrl+Shift+L.',
+        '<button class="btn" id="aiOpenBtn">' + (s.aiProvider && s.aiProvider !== 'none' ? 'Open' : 'Set up') + '</button>')}
+      ${s.aiProvider && s.aiProvider !== 'none' ? set('Turn off', 'Stops the assistant. Your saved key is removed too.', '<button class="ghost danger" id="aiOffBtn">Turn off</button>') : ''}
+    </div>
+
+    <h3 id="secDev">Developer</h3>
+    <div class="card">
+      ${set('Developer tools', 'Elements, Console, Sources, Network and more. F12 or ⌥⌘I / Ctrl+Shift+I; right-click › Inspect on any page.',
+        '<div class="dev-btns"><button class="ghost" data-devact="devtools">Open</button><button class="ghost" data-devact="devConsole">Console</button><button class="ghost" data-devact="devNetwork">Network</button></div>')}
+      ${set('Developer API', (s.devApiLive ? `<b class="ok">On:</b> http://127.0.0.1:${s.devApiPort}. ` : '') +
+          'Lets programs on this computer (Puppeteer, Playwright, AI agents) control Open Page through the Chrome DevTools Protocol. Anything running on your computer could then read and control your tabs, so only turn this on while you need it. Takes effect after a restart.',
+        toggle('devApi', s.devApi))}
+      ${s.devApi !== s.devApiLive ? set('Restart needed', '', '<button class="btn" id="devRestart">Restart Open Page</button>') : ''}
+    </div>
+
     <h3 id="secClear">Clear data &amp; reset</h3>
     <div class="card">
       ${set('Cached images and files', `Open Page is using ${fmtBytes(settingsMeta.cacheBytes || 0)} of up to 512 MB to load pages faster.`,
@@ -1247,10 +1401,12 @@ const SET_ICONS = {
   permissions: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   downloads: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/>',
   clear: '<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',
-  about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>'
+  about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>',
+  ai: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  dev: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'
 };
 const setIcon = (t) => {
-  const k = /^language$/i.test(t) ? 'language' : /^import$/i.test(t) ? 'import' : /ad blocker/i.test(t) ? 'security' : /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
+  const k = /^ai\b|assistant/i.test(t) ? 'ai' : /^developer/i.test(t) ? 'dev' : /^language$/i.test(t) ? 'language' : /^import$/i.test(t) ? 'import' : /ad blocker/i.test(t) ? 'security' : /update/i.test(t) ? 'updates' : /blocks/i.test(t) ? 'spaces' : /appear/i.test(t) ? 'appearance' : /search/i.test(t) ? 'search' : /perform/i.test(t) ? 'performance'
     : /permission/i.test(t) ? 'permissions' : /privacy/i.test(t) ? 'privacy' : /security/i.test(t) ? 'security' : /download/i.test(t) ? 'downloads'
     : /clear|reset/i.test(t) ? 'clear' : 'about';
   return `<svg viewBox="0 0 24 24">${SET_ICONS[k]}</svg>`;

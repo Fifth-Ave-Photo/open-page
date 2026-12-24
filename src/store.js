@@ -35,13 +35,19 @@ const DEFAULTS = {
     verticalTabsCollapsed: false,
     widgets: [],                   // side bar widgets (left/right tabs): clock | weather | calendar | notes
     widgetsPlace: 'below',         // below | above (in the tab side bar) | side (own bar on the other side)
-    clockStyle: 'digital',
+    clockStyle: 'digital',         // digital | analog | minimal | flip | lcd
     weatherStyle: 'card',          // card | big | compact | forecast
     calendarStyle: 'month',        // month | day | week
-    notesStyle: 'plain',           // plain | sticky | lined | checklist         // digital | analog | minimal | flip | lcd
+    notesStyle: 'plain',           // plain | sticky | lined | checklist
     weatherPlace: null,            // { name, lat, lon } picked in Settings
     tempUnit: 'auto',              // auto | c | f
     widgetNote: '',
+    // AI assistant (your own API key; the key itself is kept encrypted outside settings)
+    aiProvider: 'none',            // none | openai | anthropic | gemini | custom (OpenAI-compatible: Ollama, LM Studio, OpenRouter…)
+    aiModel: '',
+    aiBaseUrl: '',                 // custom only, e.g. http://localhost:11434/v1
+    // developer
+    devApi: false,                 // remote debugging (Chrome DevTools Protocol) on 127.0.0.1, after a restart
     // search & start
     search: 'duckduckgo',
     homepage: '',             // empty = Open Page start page

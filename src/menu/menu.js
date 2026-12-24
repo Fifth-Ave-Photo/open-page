@@ -19,6 +19,10 @@ const I = {
   print: '<path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7"/>',
   zoom: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 11h5"/>',
+  ai: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+  console: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+  inspect: '<path d="M4 4h7M4 4v7M20 20h-6M4 15v5h5"/><path d="M11 11l9 3-4 2-2 4z"/>',
+  source: '<path d="M6 3h9l4 4v14H6z"/><path d="M10 12l-2 2 2 2M14 12l2 2-2 2"/>',
   dev: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
@@ -51,7 +55,12 @@ function render(d) {
        row('screenshotMenu', 'shot', 'Take screenshot…', mod + sh + 'S') +
        row('find', 'find', 'Find in page', mod + 'F') + row('print', 'print', 'Print…', mod + 'P') + row('savePage', 'save', 'Save page as…', mod + 'S') +
        `<div class="zoom">${svg('zoom')}<span>Zoom</span><div class="zb"><button data-z="zoomOut" aria-label="Zoom out">−</button><span id="zl">${d.zoom}%</span><button data-z="zoomIn" aria-label="Zoom in">+</button></div></div>` +
+       '<div class="sep"></div>' +
+       row('aiPanel', 'ai', 'AI assistant', mod + sh + 'L') +
        row('devtools', 'dev', 'Developer tools', d.mac ? '⌥⌘I' : 'F12') +
+       row('devConsole', 'console', 'JavaScript console', d.mac ? '⌥⌘J' : 'Ctrl+Alt+J') +
+       row('devInspect', 'inspect', 'Inspect element', d.mac ? '⌥⌘C' : 'Ctrl+Shift+C') +
+       row('viewSource', 'source', 'View page source', d.mac ? '⌥⌘U' : 'Ctrl+U') +
        '<div class="sep"></div>' + row('openPage', 'gear', 'Settings', mod + ',', 'settings') + row('reportProblem', 'bug', 'Report a problem…') + row('openPage', 'info', 'About Open Page', '', 'about');
   nav.innerHTML = h;
 }
