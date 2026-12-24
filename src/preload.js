@@ -450,6 +450,9 @@ contextBridge.exposeInMainWorld("openPage", {
   importFrom: (id, kinds) => ipcRenderer.invoke("importFrom", id, kinds),
   importFile: () => ipcRenderer.invoke("importFile"),
   sendReport: (r) => ipcRenderer.invoke("sendReport", r),
+  getWeather: () => ipcRenderer.invoke("getWeather"),
+  setWeatherCity: (name) => ipcRenderer.invoke("setWeatherCity", name),
+  saveNote: (text) => ipcRenderer.send("saveNote", text),
   on: (channel, cb) => {
     if (!["tabs", "downloads", "focus", "settings", "update", "extensions", "panelWidth", "pageTab", "extAction", "split", "toast"].includes(channel)) return;
     ipcRenderer.on(channel, (_, payload) => cb(payload));

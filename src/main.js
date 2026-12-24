@@ -1941,6 +1941,51 @@ uiIpc.handle('getData', () => ({
   downloads
 }));
 
+/* ---------------- side bar widgets: clock, weather, calendar, notes ---------------- */
+// Weather comes from Open-Meteo (free, no account, no key). Only the chosen city's coordinates are sent,
+// and only while the weather widget is on.
+const WIDGETS = ['clock', 'weather', 'calendar', 'notes'];
+const fahrenheitLand = () => /[-_](US|LR|MM|BS|BZ|KY|PW|FM|MH)$/i.test(app.getLocale() || '');
+const tempUnit = () => (S('tempUnit') === 'c' || S('tempUnit') === 'f' ? S('tempUnit') : (fahrenheitLand() ? 'f' : 'c'));
+let wxCache = { key: '', at: 0, data: null };
+async function getJSON(url) {
+  const r = await net.fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function weatherNow() {
+  const p = S('weatherPlace');
+  if (!p || typeof p.lat !== 'number') return { error: 'nocity' };
+  const unit = tempUnit(), key = `${p.lat},${p.lon},${unit}`;
+  if (wxCache.key === key && Date.now() - wxCache.at < 20 * 60 * 1000) return wxCache.data;
+  try {
+    const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, current: 'temperature_2m,weather_code,is_day',
+      daily: 'temperature_2m_max,temperature_2m_min', forecast_days: '1', timezone: 'auto', temperature_unit: unit === 'f' ? 'fahrenheit' : 'celsius' });
+    const j = await getJSON('https://api.open-meteo.com/v1/forecast?' + q);
+    const data = { place: p.name, unit, temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, day: !!j.current.is_day,
+      hi: Math.round(j.daily.temperature_2m_max[0]), lo: Math.round(j.daily.temperature_2m_min[0]), at: Date.now() };
+    wxCache = { key, at: Date.now(), data };
+    return data;
+  } catch (e) { return wxCache.key === key && wxCache.data ? wxCache.data : { error: 'offline', place: p.name }; }
+}
+uiIpc.handle('getWeather', () => weatherNow());
+uiIpc.handle('setWeatherCity', async (e, name) => {
+  name = String(name || '').trim().slice(0, 80);
+  if (!name) { store.setting('weatherPlace', null); wxCache.key = ''; broadcast('settings', uiSettings()); return { ok: true }; }
+  try {
+    const j = await getJSON('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name, count: '1', language: i18n.lang() }));
+    const g = j.results && j.results[0];
+    if (!g) return { ok: false, error: 'notfound' };
+    const label = [g.name, g.admin1 && g.admin1 !== g.name ? g.admin1 : '', g.country_code].filter(Boolean).join(', ');
+    store.setting('weatherPlace', { name: label, lat: Number(g.latitude), lon: Number(g.longitude) });
+    wxCache.key = '';
+    broadcast('settings', uiSettings());
+    return { ok: true, name: label };
+  } catch { return { ok: false, error: 'offline' }; }
+});
+// The note is saved as you type, without re-sending settings (that would redraw the box you're typing in).
+uiIpc.on('saveNote', (e, text) => { store.setting('widgetNote', String(text || '').slice(0, 2000)); });
+
 const ALLOWED = {
   theme: ['dark', 'light', 'glass', 'system'],
   skin: ['none', ...Object.keys(SKINS)],
@@ -1956,6 +2001,7 @@ const ALLOWED = {
   memorySaver: [0, 15, 30, 60, 120],
   newTabPage: ['start', 'blank', 'home'],
   tabLayout: ['top', 'left', 'right'],
+  tempUnit: ['auto', 'c', 'f'],
   secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9'],
   language: ['auto', ...Object.keys(i18n.LANGS)]
 };
@@ -2054,6 +2100,7 @@ uiIpc.handle('setSetting', (e, key, value) => {
     if (value && !/^https?:\/\//i.test(value)) value = 'https://' + value;
   } else if (key === 'verticalTabsWidth') { value = clampSideW(value); liveSideW = null; }
   else if (key === 'autoTranslate') { if (!Array.isArray(value)) return false; value = [...new Set(value.map(String).filter(x => /^[a-z]{2,3}$/.test(x)))]; }
+  else if (key === 'widgets') { if (!Array.isArray(value)) return false; value = WIDGETS.filter(w => value.includes(w)); }
   else if (!ALLOWED[key]) return false;
   store.setting(key, value);
   // A skin brings its own colors; choosing a plain theme turns the skin off.

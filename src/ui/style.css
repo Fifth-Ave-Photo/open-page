@@ -307,6 +307,35 @@ body.vtabs-right #sbResize { left: -1px; }
 body.sb-collapsed #sbResize { display: none; }
 body.sb-resizing, body.sb-resizing * { cursor: ew-resize !important; user-select: none; }
 body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-select: none; }
+/* Side bar widgets (Settings → Appearance → Side bar widgets) */
+.sb-widgets { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-top: 1px solid var(--line); max-height: 55%; overflow-y: auto; }
+.wg { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius); background: var(--tab); border: 1px solid var(--line); text-align: left; color: var(--text); }
+.wg span { color: var(--muted); font-size: 12px; }
+.wg-clock b { font-size: 26px; font-weight: 600; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wg-wx { flex-direction: row; align-items: center; gap: 10px; }
+.wg-wx > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wg-wx b { font-size: 20px; font-weight: 600; }
+.wg-wx .pl { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wg-wx .wx-ic { width: 30px; height: 30px; flex: none; stroke: var(--accent); stroke-width: 1.7; }
+.wg-wx.empty { cursor: default; }
+button.wg-wx.empty { cursor: pointer; }
+button.wg-wx.empty:hover { background: var(--tab-hover); }
+.wg-cal b { font-size: 13px; margin-bottom: 4px; }
+.wg-cal .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; font-size: 11px; text-align: center; }
+.wg-cal .cal i { font-style: normal; padding: 3px 0; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.wg-cal .cal i.h { color: var(--muted); font-size: 10px; }
+.wg-cal .cal i.today { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.wg-note { padding: 0; }
+.wg-note textarea { width: 100%; min-height: 90px; resize: vertical; padding: 10px 12px; border: 0; background: transparent; color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; outline: none; user-select: text; }
+.wg-note textarea::placeholder { color: var(--muted); }
+.wg-note:focus-within { border-color: var(--accent); }
+body.theme-glass .wg { border-color: var(--rim); border-radius: 16px; box-shadow: inset 0 1px 0 var(--hi); }
+body.skin-aero .wg { background: linear-gradient(180deg, rgba(255,255,255,.95) 0, rgba(255,255,255,.7) 22px, color-mix(in srgb, var(--aero) 25%, rgba(255,255,255,.6)) 23px, rgba(255,255,255,.65) 100%); box-shadow: inset 0 1px 0 #fff; }
+body.skin-aero.aero-dark .wg { background: linear-gradient(180deg, rgba(255,255,255,.13) 0, rgba(255,255,255,.06) 22px, rgba(0,0,0,.10) 23px, rgba(255,255,255,.04) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
+.wg-picks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.wg-pick { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.wg-pick input { accent-color: var(--accent); }
 #vtabs .tab.dragging { position: relative; z-index: 3; opacity: .92; box-shadow: 0 6px 18px rgba(0,0,0,.3); background: var(--tab); pointer-events: none; }
 #vtabs .tab.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 #vtabs.drop-end { box-shadow: inset 0 -2px 0 var(--accent); }

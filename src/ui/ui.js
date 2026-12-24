@@ -34,6 +34,7 @@ function applySettings(s) {
     $('#sbCollapse').title = s.verticalTabsCollapsed ? 'Expand tabs (Ctrl+Shift+E)' : 'Collapse tabs (Ctrl+Shift+E)';
   }
   if (wasVertical !== (layout !== 'top')) renderTabs();
+  renderWidgets();
   if (panelKind === 'settings') renderSettings();
 }
 api.on('settings', applySettings);
@@ -234,6 +235,82 @@ function applyBrowserColor(color, tint, theme) {
   }
   const base = FRAME_BASE[theme === 'light' ? 'light' : 'dark'];
   for (const v of FRAME_VARS) b.style.setProperty(v, `color-mix(in srgb, ${c} ${v === '--field' ? Math.round(pct * 0.6) : pct}%, ${base[v]})`);
+}
+
+/* ---------------- Side bar widgets (left/right tabs): clock, weather, calendar, notes ---------------- */
+const WIDGET_LIST = [['clock', 'Clock'], ['weather', 'Weather'], ['calendar', 'Calendar'], ['notes', 'Notes']];
+let wxData = null, wxTimer = 0, clockTimer = 0, wxKey = '';
+const uiLocale = () => (navigator.language || document.documentElement.lang || 'en');
+function wxIcon(code, day) {
+  // WMO weather codes → a small line icon
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+  const moon = '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
+  const cloud = '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.6A3.3 3.3 0 0 0 7 18z"/>';
+  const rain = cloud + '<path d="M9 21l1-2M13 21l1-2"/>';
+  const snow = cloud + '<path d="M9 21h.01M13 21h.01M11 20h.01"/>';
+  const storm = cloud + '<path d="M12 18l-2 3h3l-2 3"/>';
+  const fog = '<path d="M4 10h16M6 14h12M8 18h8"/>';
+  const p = code === 0 ? (day ? sun : moon) : code <= 3 ? cloud : code <= 48 ? fog : code <= 67 || (code >= 80 && code <= 82) ? rain : code <= 77 || code === 85 || code === 86 ? snow : storm;
+  return `<svg viewBox="0 0 24 24" class="wx-ic">${p}</svg>`;
+}
+function wxLabel(code) {
+  if (code === 0) return 'Clear'; if (code <= 2) return 'Partly cloudy'; if (code === 3) return 'Cloudy';
+  if (code <= 48) return 'Fog'; if (code <= 57) return 'Drizzle'; if (code <= 67) return 'Rain'; if (code <= 77) return 'Snow';
+  if (code <= 82) return 'Showers'; if (code <= 86) return 'Snow showers'; return 'Thunderstorm';
+}
+function widgetHTML(id) {
+  const now = new Date(), loc = uiLocale();
+  if (id === 'clock') return `<div class="wg wg-clock"><b>${esc(now.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' }))}</b>
+    <span>${esc(now.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' }))}</span></div>`;
+  if (id === 'weather') {
+    const w = wxData;
+    if (!settings.weatherPlace) return `<button class="wg wg-wx empty" data-wg-open="settings">${wxIcon(2, true)}<span>${esc(tr$('Set your city for weather'))}</span></button>`;
+    if (!w || w.error) return `<div class="wg wg-wx empty">${wxIcon(3, true)}<span>${esc(w && w.error === 'offline' ? tr$('Weather unavailable') : tr$('Loading weather…'))}</span></div>`;
+    return `<div class="wg wg-wx" title="${esc(w.place)}">${wxIcon(w.code, w.day)}<div><b>${w.temp}°${w.unit.toUpperCase()}</b>
+      <span>${esc(tr$(wxLabel(w.code)))}</span><span>H ${w.hi}° · L ${w.lo}°</span><span class="pl">${esc(w.place)}</span></div></div>`;
+  }
+  if (id === 'calendar') {
+    const y = now.getFullYear(), m = now.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+    let firstDay = 7;   // 1 = Monday … 7 = Sunday, from the system's region
+    try { const l = new Intl.Locale(loc); const wi = l.getWeekInfo ? l.getWeekInfo() : l.weekInfo; if (wi && wi.firstDay) firstDay = wi.firstDay; } catch {}
+    const mondayFirst = firstDay === 1;
+    const lead = (first.getDay() + (mondayFirst ? 6 : 0)) % 7;
+    const names = [...Array(7)].map((_, i) => new Date(2024, 0, (mondayFirst ? 1 : 7) + i).toLocaleDateString(loc, { weekday: 'narrow' }));
+    let cells = names.map(n => `<i class="h">${esc(n)}</i>`).join('') + '<i></i>'.repeat(lead);
+    for (let d = 1; d <= days; d++) cells += `<i class="${d === now.getDate() ? 'today' : ''}">${d}</i>`;
+    return `<div class="wg wg-cal"><b>${esc(now.toLocaleDateString(loc, { month: 'long', year: 'numeric' }))}</b><div class="cal">${cells}</div></div>`;
+  }
+  if (id === 'notes') return `<div class="wg wg-note"><textarea id="wgNote" spellcheck="true" placeholder="${esc(tr$('Notes'))}" maxlength="2000">${esc(settings.widgetNote || '')}</textarea></div>`;
+  return '';
+}
+function renderWidgets() {
+  const box = $('#sbWidgets'); if (!box) return;
+  const list = (settings.widgets || []).filter(id => WIDGET_LIST.some(([w]) => w === id));
+  const on = document.body.classList.contains('vtabs') && !document.body.classList.contains('sb-collapsed') && list.length > 0;
+  box.hidden = !on;
+  clearInterval(clockTimer); clockTimer = 0;
+  if (!on) { clearInterval(wxTimer); wxTimer = 0; return; }
+  // keep the note box (and its cursor) if it is already there
+  const note = document.activeElement && document.activeElement.id === 'wgNote';
+  if (!note) box.innerHTML = list.map(widgetHTML).join('');
+  if (list.includes('clock') || list.includes('calendar')) clockTimer = setInterval(() => {
+    for (const id of ['clock', 'calendar']) { const el = box.querySelector('.wg-' + (id === 'clock' ? 'clock' : 'cal')); if (el) el.outerHTML = widgetHTML(id); }
+  }, 20000);
+  const key = list.includes('weather') && settings.weatherPlace ? JSON.stringify([settings.weatherPlace, settings.tempUnit]) : '';
+  if (key !== wxKey) { wxKey = key; wxData = null; clearInterval(wxTimer); wxTimer = 0; if (key) { loadWeather(); wxTimer = setInterval(loadWeather, 20 * 60 * 1000); } }
+}
+async function loadWeather() {
+  try { wxData = await api.getWeather(); } catch { wxData = { error: 'offline' }; }
+  const el = $('#sbWidgets .wg-wx'); if (el) el.outerHTML = widgetHTML('weather');
+}
+{
+  let noteTimer = 0;
+  $('#sbWidgets').addEventListener('input', (e) => {
+    if (e.target.id !== 'wgNote') return;
+    settings.widgetNote = e.target.value;
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => api.saveNote(e.target.value), 400);
+  });
+  $('#sbWidgets').addEventListener('click', (e) => { if (e.target.closest('[data-wg-open]')) api.send('openPage', 'settings'); });
 }
 
 // Skin: a gradient painted behind the whole frame (tab strip, toolbar, side bar). Bars become see-through
@@ -838,6 +915,11 @@ function renderSettings() {
       ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Vertical tab width', 'Or drag the edge of the tab list with your mouse. Double-click the edge to reset.',
         seg('verticalTabsWidth', [[200, 'Narrow'], [240, 'Medium'], [300, 'Wide']], Number(s.verticalTabsWidth) || 240)) +
         set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
+      ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Side bar widgets', 'Show small widgets under your tabs. Weather uses Open-Meteo: only your city’s location is sent, and only while Weather is on.',
+        `<div class="wg-picks">${WIDGET_LIST.map(([id, l]) => `<label class="wg-pick"><input type="checkbox" data-widget="${id}" ${(s.widgets || []).includes(id) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`) +
+        ((s.widgets || []).includes('weather') ? set('Weather city', s.weatherPlace ? esc(s.weatherPlace.name) : 'Type a city, then press Enter.',
+          `<input class="txt" id="wxCity" placeholder="City" value="${esc(s.weatherPlace ? s.weatherPlace.name.split(',')[0] : '')}">`) +
+          set('Temperature', '', seg('tempUnit', [['auto', 'Automatic'], ['c', '°C'], ['f', '°F']], s.tempUnit || 'auto')) : '') : ''}
       ${(s.skins || {})[s.skin] ? '' : set('Browser color', 'Color the whole browser — toolbar, tabs, side bar and menus. Pick a color or use the wheel for any color.',
         `<div class="swatches"><button class="sw none ${!s.browserColor || s.browserColor === 'none' ? 'on' : ''}" data-pick="browser" data-color="none" title="No color" aria-label="No color"></button>${colorPicker('browser', s.browserColor === 'none' ? '' : s.browserColor, 'sw')}</div>`)}
       ${!(s.skins || {})[s.skin] && s.browserColor && s.browserColor !== 'none' ? set('Browser color strength', '',
@@ -1249,12 +1331,20 @@ panelBody.addEventListener('change', async (e) => {
   if (panelKind !== 'settings') return;
   if (e.target.type === 'color') return;
   const el = e.target;
+  if (el.dataset.widget) {
+    const cur = new Set(settings.widgets || []); el.checked ? cur.add(el.dataset.widget) : cur.delete(el.dataset.widget);
+    return api.setSetting('widgets', WIDGET_LIST.map(([w]) => w).filter(w => cur.has(w)));
+  }
+  if (el.id === 'wxCity') {
+    const r = await api.setWeatherCity(el.value);
+    return toast(r && r.ok ? (r.name ? tr$('Weather:') + ' ' + r.name : tr$('Weather city cleared')) : (r && r.error === 'notfound' ? tr$('City not found') : tr$('Couldn’t reach the weather service')));
+  }
   if (el.dataset.bool) await api.setSetting(el.dataset.bool, el.checked);
   else if (el.dataset.select) await api.setSetting(el.dataset.select, ['defaultZoom', 'memorySaver'].includes(el.dataset.select) ? Number(el.value) : el.value);
-  else if (el.dataset.text) { await api.setSetting(el.dataset.text, el.value); toast('Home page saved'); }
+  else if (el.dataset.text) { await api.setSetting(el.dataset.text, el.value); if (el.dataset.text === 'homepage') toast('Home page saved'); }
 });
 panelBody.addEventListener('keydown', (e) => {
-  if (e.target.dataset && e.target.dataset.text && e.key === 'Enter') e.target.blur();
+  if (e.target.dataset && (e.target.dataset.text || e.target.id === 'wxCity') && e.key === 'Enter') e.target.blur();
 });
 
 // initial look

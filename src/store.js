@@ -33,6 +33,10 @@ const DEFAULTS = {
     tabLayout: 'top',              // top | left | right
     verticalTabsWidth: 240,        // 200 | 240 | 300
     verticalTabsCollapsed: false,
+    widgets: [],                   // side bar widgets (left/right tabs): clock | weather | calendar | notes
+    weatherPlace: null,            // { name, lat, lon } picked in Settings
+    tempUnit: 'auto',              // auto | c | f
+    widgetNote: '',
     // search & start
     search: 'duckduckgo',
     homepage: '',             // empty = Open Page start page
