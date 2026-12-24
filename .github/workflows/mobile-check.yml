@@ -30,14 +30,12 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash android/tools/ci-shots.sh
-      - name: Save screenshots to the mobile-shots branch
+      - name: Save screenshots to the android-shots branch
         if: always()
         run: |
-          D=$(mktemp -d); cp -r android-shots "$D/" 2>/dev/null || exit 0
-          git config user.name "github-actions"; git config user.email "actions@github.com"
-          git fetch origin mobile-shots 2>/dev/null && git checkout -B mobile-shots origin/mobile-shots || git checkout --orphan mobile-shots
-          git rm -rq --cached . 2>/dev/null || true; rm -rf android-shots; cp -r "$D/android-shots" .
-          git add android-shots; git commit -qm "android-shots $GITHUB_SHA" && for i in 1 2 3; do git pull -q --rebase origin mobile-shots 2>/dev/null; git push -q origin mobile-shots && break; sleep 5; done
+          [ -d android-shots ] || exit 0
+          cd android-shots && git init -q -b main && git add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "android-shots $GITHUB_SHA"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/android-shots
   ios:
     runs-on: macos-15
     steps:
@@ -50,11 +48,9 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -60
       - name: Screenshots in the simulator
         run: bash ios/OpenPage/ci-shots.sh
-      - name: Save screenshots to the mobile-shots branch
+      - name: Save screenshots to the ios-shots branch
         if: always()
         run: |
-          D=$(mktemp -d); cp -r ios-shots "$D/" 2>/dev/null || exit 0
-          git config user.name "github-actions"; git config user.email "actions@github.com"
-          git fetch origin mobile-shots 2>/dev/null && git checkout -B mobile-shots origin/mobile-shots || git checkout --orphan mobile-shots
-          git rm -rq --cached . 2>/dev/null || true; rm -rf ios-shots; cp -r "$D/ios-shots" .
-          git add ios-shots; git commit -qm "ios-shots $GITHUB_SHA" && for i in 1 2 3; do git pull -q --rebase origin mobile-shots 2>/dev/null; git push -q origin mobile-shots && break; sleep 5; done
+          [ -d ios-shots ] || exit 0
+          cd ios-shots && git init -q -b main && git add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "ios-shots $GITHUB_SHA"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ios-shots
