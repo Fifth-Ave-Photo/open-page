@@ -1297,6 +1297,10 @@ const verticalTabs = () => tabLayout() !== 'top';
 let liveSideW = null;   // width while you're dragging the tab bar's edge
 const clampSideW = (w) => Math.max(160, Math.min(480, Math.round(Number(w) || 240)));
 const sidebarWidth = () => (!verticalTabs() ? 0 : S('verticalTabsCollapsed') ? SIDEBAR_COLLAPSED : clampSideW(liveSideW ?? S('verticalTabsWidth')));
+// Widgets can also have their own bar on the other side from the tabs (or on the right when tabs are on top).
+const WIDGET_BAR = 230;
+const widgetsOn = () => Array.isArray(S('widgets')) && S('widgets').length > 0;
+const widgetBarSide = () => (!widgetsOn() ? null : !verticalTabs() ? 'right' : S('widgetsPlace') === 'side' ? (tabLayout() === 'left' ? 'right' : 'left') : null);
 const toolbarHeight = () => (verticalTabs() ? TOOLBAR_ONLY_HEIGHT : TOOLBAR_HEIGHT);
 const chromeHeight = (state) => state.htmlFullscreen ? 0 : toolbarHeight() + (S('showBookmarks') || state.findOpen ? BOOKMARKS_HEIGHT : 0);
 
@@ -1310,9 +1314,10 @@ function layout(state) {
   const [w, h] = state.win.getContentSize();
   const top = chromeHeight(state);
   const side = state.htmlFullscreen ? 0 : sidebarWidth();
-  const x = tabLayout() === 'left' ? side : 0;
-  const pw = panelWidth(state, w - side);
-  const W = Math.max(0, w - side - pw), H = Math.max(0, h - top);
+  const wbSide = state.htmlFullscreen ? null : widgetBarSide(), wb = wbSide ? WIDGET_BAR : 0;
+  const x = (tabLayout() === 'left' ? side : 0) + (wbSide === 'left' ? wb : 0);
+  const pw = panelWidth(state, w - side - wb);
+  const W = Math.max(0, w - side - wb - pw), H = Math.max(0, h - top);
   const kind = pageKindOf(t.url);
   const pair = !state.htmlFullscreen && !kind && inSplit(state, t.id) ? splitPairFor(state, t) : null;
   if (pair && pair.length === 2 && pair.every(p => p.view && !pageKindOf(p.url))) {
@@ -2002,6 +2007,7 @@ const ALLOWED = {
   newTabPage: ['start', 'blank', 'home'],
   tabLayout: ['top', 'left', 'right'],
   tempUnit: ['auto', 'c', 'f'],
+  widgetsPlace: ['below', 'above', 'side'],
   secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9'],
   language: ['auto', ...Object.keys(i18n.LANGS)]
 };
@@ -2113,7 +2119,7 @@ uiIpc.handle('setSetting', (e, key, value) => {
     for (const s of windows.values()) for (const t of s.tabs) if (isNewtab(t.url) && t.view)
       t.view.webContents.loadURL(t.url.startsWith(BLANK_BASE) ? `${BLANK_BASE}?theme=${effectiveTheme()}` : newtabUrl()).catch(() => {});
   } else broadcast('settings', uiSettings());
-  if (['showBookmarks', 'tabLayout', 'verticalTabsWidth', 'verticalTabsCollapsed'].includes(key)) { layoutAll(); for (const w of windows.values()) hideSuggest(w); }
+  if (['showBookmarks', 'tabLayout', 'verticalTabsWidth', 'verticalTabsCollapsed', 'widgets', 'widgetsPlace'].includes(key)) { layoutAll(); for (const w of windows.values()) hideSuggest(w); }
   if (key === 'spellcheck') session.defaultSession.setSpellCheckerEnabled(value);
   if (key === 'secureDns') applySecureDns();
   if (key === 'language') applyLanguage();

@@ -283,34 +283,47 @@ function widgetHTML(id) {
   if (id === 'notes') return `<div class="wg wg-note"><textarea id="wgNote" spellcheck="true" placeholder="${esc(tr$('Notes'))}" maxlength="2000">${esc(settings.widgetNote || '')}</textarea></div>`;
   return '';
 }
+function widgetBox() { return document.querySelector('#sbWidgets:not([hidden]), #wbar:not([hidden])'); }
 function renderWidgets() {
-  const box = $('#sbWidgets'); if (!box) return;
+  const sb = $('#sbWidgets'), bar = $('#wbar'), b = document.body; if (!sb || !bar) return;
   const list = (settings.widgets || []).filter(id => WIDGET_LIST.some(([w]) => w === id));
-  const on = document.body.classList.contains('vtabs') && !document.body.classList.contains('sb-collapsed') && list.length > 0;
-  box.hidden = !on;
+  const vertical = b.classList.contains('vtabs');
+  // where they go: their own bar (other side, or the right when tabs are on top), or above / below the tabs
+  const place = !list.length ? 'none' : !vertical || settings.widgetsPlace === 'side' ? 'side' : settings.widgetsPlace === 'above' ? 'above' : 'below';
+  const inSidebar = (place === 'above' || place === 'below') && !b.classList.contains('sb-collapsed');
+  b.classList.remove('wbar-left', 'wbar-right');
+  if (place === 'side') b.classList.add('wbar-' + (vertical && b.classList.contains('vtabs-right') ? 'left' : 'right'));
+  sb.classList.toggle('above', place === 'above');
+  if (place === 'above') { if (sb.previousElementSibling !== $('#sbSpace')) $('#sbSpace').after(sb); }
+  else if (sb.previousElementSibling !== $('#vtabs')) $('#vtabs').after(sb);
+  const box = place === 'side' ? bar : inSidebar ? sb : null;
+  const was = widgetBox();
+  sb.hidden = box !== sb; bar.hidden = box !== bar;
   clearInterval(clockTimer); clockTimer = 0;
-  if (!on) { clearInterval(wxTimer); wxTimer = 0; return; }
-  // keep the note box (and its cursor) if it is already there
-  const note = document.activeElement && document.activeElement.id === 'wgNote';
-  if (!note) box.innerHTML = list.map(widgetHTML).join('');
+  if (!box) { clearInterval(wxTimer); wxTimer = 0; wxKey = ''; return; }
+  // keep the note box (and its cursor) if you're typing in it
+  const typing = was === box && document.activeElement && document.activeElement.id === 'wgNote';
+  if (!typing) box.innerHTML = list.map(widgetHTML).join('');
   if (list.includes('clock') || list.includes('calendar')) clockTimer = setInterval(() => {
-    for (const id of ['clock', 'calendar']) { const el = box.querySelector('.wg-' + (id === 'clock' ? 'clock' : 'cal')); if (el) el.outerHTML = widgetHTML(id); }
+    for (const [id, cls] of [['clock', 'clock'], ['calendar', 'cal']]) { const el = box.querySelector('.wg-' + cls); if (el) el.outerHTML = widgetHTML(id); }
   }, 20000);
   const key = list.includes('weather') && settings.weatherPlace ? JSON.stringify([settings.weatherPlace, settings.tempUnit]) : '';
   if (key !== wxKey) { wxKey = key; wxData = null; clearInterval(wxTimer); wxTimer = 0; if (key) { loadWeather(); wxTimer = setInterval(loadWeather, 20 * 60 * 1000); } }
 }
 async function loadWeather() {
   try { wxData = await api.getWeather(); } catch { wxData = { error: 'offline' }; }
-  const el = $('#sbWidgets .wg-wx'); if (el) el.outerHTML = widgetHTML('weather');
+  const box = widgetBox(), el = box && box.querySelector('.wg-wx'); if (el) el.outerHTML = widgetHTML('weather');
 }
 {
   let noteTimer = 0;
-  $('#sbWidgets').addEventListener('input', (e) => {
-    if (e.target.id !== 'wgNote') return;
-    settings.widgetNote = e.target.value;
-    clearTimeout(noteTimer); noteTimer = setTimeout(() => api.saveNote(e.target.value), 400);
-  });
-  $('#sbWidgets').addEventListener('click', (e) => { if (e.target.closest('[data-wg-open]')) api.send('openPage', 'settings'); });
+  for (const el of [$('#sbWidgets'), $('#wbar')]) {
+    el.addEventListener('input', (e) => {
+      if (e.target.id !== 'wgNote') return;
+      settings.widgetNote = e.target.value;
+      clearTimeout(noteTimer); noteTimer = setTimeout(() => api.saveNote(e.target.value), 400);
+    });
+    el.addEventListener('click', (e) => { if (e.target.closest('[data-wg-open]')) api.send('openPage', 'settings'); });
+  }
 }
 
 // Skin: a gradient painted behind the whole frame (tab strip, toolbar, side bar). Bars become see-through
@@ -915,11 +928,14 @@ function renderSettings() {
       ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Vertical tab width', 'Or drag the edge of the tab list with your mouse. Double-click the edge to reset.',
         seg('verticalTabsWidth', [[200, 'Narrow'], [240, 'Medium'], [300, 'Wide']], Number(s.verticalTabsWidth) || 240)) +
         set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
-      ${s.tabLayout === 'left' || s.tabLayout === 'right' ? set('Side bar widgets', 'Show small widgets under your tabs. Weather uses Open-Meteo: only your city’s location is sent, and only while Weather is on.',
-        `<div class="wg-picks">${WIDGET_LIST.map(([id, l]) => `<label class="wg-pick"><input type="checkbox" data-widget="${id}" ${(s.widgets || []).includes(id) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`) +
-        ((s.widgets || []).includes('weather') ? set('Weather city', s.weatherPlace ? esc(s.weatherPlace.name) : 'Type a city, then press Enter.',
+      ${set('Widgets', 'Clock, weather, calendar and notes in a side bar. Weather uses Open-Meteo: only your city’s location is sent, and only while Weather is on.',
+        `<div class="wg-picks">${WIDGET_LIST.map(([id, l]) => `<label class="wg-pick"><input type="checkbox" data-widget="${id}" ${(s.widgets || []).includes(id) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`)}
+      ${(s.widgets || []).length ? set('Where widgets go', s.tabLayout === 'left' || s.tabLayout === 'right'
+          ? 'Above or below your tabs, or in their own bar on the other side, so both sides are open.' : 'With tabs on top, widgets get their own bar on the right. Put tabs on the left or right for more choices.',
+        s.tabLayout === 'left' || s.tabLayout === 'right' ? seg('widgetsPlace', [['above', 'Above tabs'], ['below', 'Below tabs'], ['side', 'Other side']], s.widgetsPlace || 'below') : '') : ''}
+      ${(s.widgets || []).includes('weather') ? set('Weather city', s.weatherPlace ? esc(s.weatherPlace.name) : 'Type a city, then press Enter.',
           `<input class="txt" id="wxCity" placeholder="City" value="${esc(s.weatherPlace ? s.weatherPlace.name.split(',')[0] : '')}">`) +
-          set('Temperature', '', seg('tempUnit', [['auto', 'Automatic'], ['c', '°C'], ['f', '°F']], s.tempUnit || 'auto')) : '') : ''}
+        set('Temperature', '', seg('tempUnit', [['auto', 'Automatic'], ['c', '°C'], ['f', '°F']], s.tempUnit || 'auto')) : ''}
       ${(s.skins || {})[s.skin] ? '' : set('Browser color', 'Color the whole browser — toolbar, tabs, side bar and menus. Pick a color or use the wheel for any color.',
         `<div class="swatches"><button class="sw none ${!s.browserColor || s.browserColor === 'none' ? 'on' : ''}" data-pick="browser" data-color="none" title="No color" aria-label="No color"></button>${colorPicker('browser', s.browserColor === 'none' ? '' : s.browserColor, 'sw')}</div>`)}
       ${!(s.skins || {})[s.skin] && s.browserColor && s.browserColor !== 'none' ? set('Browser color strength', '',

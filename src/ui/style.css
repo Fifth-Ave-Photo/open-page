@@ -308,6 +308,22 @@ body.sb-collapsed #sbResize { display: none; }
 body.sb-resizing, body.sb-resizing * { cursor: ew-resize !important; user-select: none; }
 body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-select: none; }
 /* Side bar widgets (Settings → Appearance → Side bar widgets) */
+:root { --wbar-w: 230px; }
+.sb-widgets.above { border-top: 0; border-bottom: 1px solid var(--line); max-height: 60%; }
+#wbar { display: none; }
+body.wbar-left #wbar, body.wbar-right #wbar { display: flex; position: absolute; top: 108px; bottom: 0; width: var(--wbar-w); max-height: none;
+  border-top: 0; background: var(--bar); z-index: 5; -webkit-app-region: no-drag; }
+#wbar[hidden] { display: none !important; }
+body.no-bm.wbar-left #wbar, body.no-bm.wbar-right #wbar { top: 80px; }
+body.vtabs #wbar { top: 70px; } body.vtabs.no-bm #wbar { top: 42px; }
+body.wbar-left #wbar { left: 0; border-right: 1px solid var(--line); }
+body.wbar-right #wbar { right: 0; border-left: 1px solid var(--line); }
+body.wbar-right #panel { right: var(--wbar-w); }
+body.panel-full.wbar-right #panel { right: var(--wbar-w); }
+body.panel-full.wbar-left #panel { left: var(--wbar-w); }
+body.skin-aero #wbar { background: linear-gradient(90deg, color-mix(in srgb, var(--aero) 30%, rgba(255,255,255,.38)), rgba(255,255,255,.65)); backdrop-filter: blur(18px) saturate(1.3); }
+body.skin-aero.aero-dark #wbar { background: linear-gradient(90deg, color-mix(in srgb, var(--aero) 20%, rgba(0,0,0,.2)), rgba(255,255,255,.08)); }
+
 .sb-widgets { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-top: 1px solid var(--line); max-height: 55%; overflow-y: auto; }
 .wg { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius); background: var(--tab); border: 1px solid var(--line); text-align: left; color: var(--text); }
 .wg span { color: var(--muted); font-size: 12px; }

@@ -34,6 +34,7 @@ const DEFAULTS = {
     verticalTabsWidth: 240,        // 200 | 240 | 300
     verticalTabsCollapsed: false,
     widgets: [],                   // side bar widgets (left/right tabs): clock | weather | calendar | notes
+    widgetsPlace: 'below',         // below | above (in the tab side bar) | side (own bar on the other side)
     weatherPlace: null,            // { name, lat, lon } picked in Settings
     tempUnit: 'auto',              // auto | c | f
     widgetNote: '',
