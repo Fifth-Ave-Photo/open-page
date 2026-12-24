@@ -2008,6 +2008,7 @@ const ALLOWED = {
   tabLayout: ['top', 'left', 'right'],
   tempUnit: ['auto', 'c', 'f'],
   widgetsPlace: ['below', 'above', 'side'],
+  clockStyle: ['digital', 'analog', 'minimal', 'flip', 'lcd'],
   secureDns: ['off', 'automatic', 'cloudflare', 'google', 'quad9'],
   language: ['auto', ...Object.keys(i18n.LANGS)]
 };

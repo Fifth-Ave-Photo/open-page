@@ -328,6 +328,35 @@ body.skin-aero.aero-dark #wbar { background: linear-gradient(90deg, color-mix(in
 .wg { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius); background: var(--tab); border: 1px solid var(--line); text-align: left; color: var(--text); }
 .wg span { color: var(--muted); font-size: 12px; }
 .wg-clock b { font-size: 26px; font-weight: 600; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wg-clock.ck-analog { align-items: center; gap: 4px; }
+.ck-analog .dial { width: 118px; height: 118px; }
+.ck-analog .face { fill: color-mix(in srgb, var(--card) 70%, transparent); stroke: var(--line); stroke-width: 1.5; }
+.ck-analog .T { stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; }
+.ck-analog .t { stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; }
+.ck-analog .hh { stroke: var(--text); stroke-width: 4; stroke-linecap: round; }
+.ck-analog .mh { stroke: var(--text); stroke-width: 2.6; stroke-linecap: round; }
+.ck-analog .sh { stroke: var(--accent); stroke-width: 1.2; stroke-linecap: round; }
+.ck-analog .pin { fill: var(--accent); stroke: none; }
+.ck-minimal b { font-size: 44px; font-weight: 200; letter-spacing: -2px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ck-minimal b i { font-style: normal; color: var(--accent); margin-left: 4px; }
+.ck-minimal span { text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; margin-top: 4px; }
+.ck-flip { align-items: center; gap: 8px; }
+.ck-flip .cards { display: flex; align-items: center; gap: 4px; }
+.ck-flip em { display: flex; gap: 3px; font-style: normal; }
+.ck-flip u { text-decoration: none; position: relative; display: block; width: 30px; height: 42px; line-height: 42px; text-align: center;
+  font-size: 28px; font-weight: 700; color: #f4f5f7; border-radius: 6px; background: linear-gradient(180deg, #34373e 0, #2a2d33 50%, #202227 50%, #26292e 100%);
+  box-shadow: 0 2px 4px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.1); font-variant-numeric: tabular-nums; }
+.ck-flip u::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0,0,0,.55); }
+.ck-flip s { text-decoration: none; font-size: 22px; font-weight: 700; color: var(--muted); }
+.ck-flip small { font-size: 11px; font-weight: 600; color: var(--muted); margin-left: 2px; align-self: flex-end; }
+.ck-lcd .lcd { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px; border-radius: 8px; background: linear-gradient(180deg, #c8d6b0, #b4c49a);
+  box-shadow: inset 0 2px 5px rgba(0,0,0,.25); color: #1d2a14; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.ck-lcd .lcd b { font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: 1px; white-space: pre; text-shadow: 1px 1px 0 rgba(0,0,0,.08); }
+.ck-lcd .lcd s { text-decoration: none; animation: lcdBlink 1s steps(1) infinite; }
+.ck-lcd .lcd small { font-size: 14px; font-weight: 700; padding-bottom: 2px; }
+.ck-lcd .lcd small.ap { margin-left: auto; font-size: 11px; }
+.ck-lcd > span { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .1em; margin-top: 4px; }
+@keyframes lcdBlink { 50% { opacity: .15; } }
 .wg-wx { flex-direction: row; align-items: center; gap: 10px; }
 .wg-wx > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .wg-wx b { font-size: 20px; font-weight: 600; }

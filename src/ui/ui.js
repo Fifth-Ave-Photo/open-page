@@ -258,10 +258,47 @@ function wxLabel(code) {
   if (code <= 48) return 'Fog'; if (code <= 57) return 'Drizzle'; if (code <= 67) return 'Rain'; if (code <= 77) return 'Snow';
   if (code <= 82) return 'Showers'; if (code <= 86) return 'Snow showers'; return 'Thunderstorm';
 }
+const CLOCK_STYLES = [['digital', 'Digital'], ['analog', 'Analog'], ['minimal', 'Minimal'], ['flip', 'Flip'], ['lcd', 'LCD']];
+function clockParts(now, loc) {
+  const parts = new Intl.DateTimeFormat(loc, { hour: 'numeric', minute: '2-digit' }).formatToParts(now);
+  const get = (t) => (parts.find(p => p.type === t) || {}).value || '';
+  return { h: get('hour'), m: get('minute'), ampm: get('dayPeriod') };
+}
+function clockHTML(now, loc) {
+  const style = CLOCK_STYLES.some(([k]) => k === settings.clockStyle) ? settings.clockStyle : 'digital';
+  const time = now.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' });
+  const date = now.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' });
+  const shortDate = now.toLocaleDateString(loc, { weekday: 'short', month: 'short', day: 'numeric' });
+  if (style === 'analog') {
+    const s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60;
+    const ticks = [...Array(12)].map((_, i) => `<line x1="50" y1="${i % 3 ? 8 : 6}" x2="50" y2="${i % 3 ? 12 : 15}" transform="rotate(${i * 30} 50 50)" class="${i % 3 ? 't' : 'T'}"/>`).join('');
+    return `<div class="wg wg-clock ck-analog" title="${esc(time)}"><svg viewBox="0 0 100 100" class="dial">
+      <circle cx="50" cy="50" r="46" class="face"/>${ticks}
+      <line x1="50" y1="50" x2="50" y2="27" class="hh" transform="rotate(${h * 30} 50 50)"/>
+      <line x1="50" y1="50" x2="50" y2="15" class="mh" transform="rotate(${m * 6} 50 50)"/>
+      <line x1="50" y1="58" x2="50" y2="12" class="sh" transform="rotate(${s * 6} 50 50)"/>
+      <circle cx="50" cy="50" r="2.6" class="pin"/></svg><span>${esc(shortDate)}</span></div>`;
+  }
+  if (style === 'minimal') {
+    const p = clockParts(now, loc);
+    return `<div class="wg wg-clock ck-minimal"><b>${esc(p.h)}<i>${esc(p.m)}</i></b><span>${esc(shortDate)}${p.ampm ? ' · ' + esc(p.ampm) : ''}</span></div>`;
+  }
+  if (style === 'flip') {
+    const p = clockParts(now, loc);
+    const card = (v) => `<em>${[...String(v).padStart(2, '0')].map(d => `<u>${esc(d)}</u>`).join('')}</em>`;
+    return `<div class="wg wg-clock ck-flip"><div class="cards">${card(p.h)}<s>:</s>${card(p.m)}${p.ampm ? `<small>${esc(p.ampm)}</small>` : ''}</div><span>${esc(date)}</span></div>`;
+  }
+  if (style === 'lcd') {
+    const p = clockParts(now, loc);
+    const sec = String(now.getSeconds()).padStart(2, '0');
+    return `<div class="wg wg-clock ck-lcd"><div class="lcd"><b>${esc(p.h.padStart(2, ' '))}<s>:</s>${esc(p.m)}</b><small>${sec}</small>${p.ampm ? `<small class="ap">${esc(p.ampm)}</small>` : ''}</div>
+      <span>${esc(now.toLocaleDateString(loc, { weekday: 'short' }).toUpperCase())} ${esc(now.toLocaleDateString(loc, { month: '2-digit', day: '2-digit' }))}</span></div>`;
+  }
+  return `<div class="wg wg-clock"><b>${esc(time)}</b><span>${esc(date)}</span></div>`;
+}
 function widgetHTML(id) {
   const now = new Date(), loc = uiLocale();
-  if (id === 'clock') return `<div class="wg wg-clock"><b>${esc(now.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' }))}</b>
-    <span>${esc(now.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' }))}</span></div>`;
+  if (id === 'clock') return clockHTML(now, loc);
   if (id === 'weather') {
     const w = wxData;
     if (!settings.weatherPlace) return `<button class="wg wg-wx empty" data-wg-open="settings">${wxIcon(2, true)}<span>${esc(tr$('Set your city for weather'))}</span></button>`;
@@ -304,9 +341,16 @@ function renderWidgets() {
   // keep the note box (and its cursor) if you're typing in it
   const typing = was === box && document.activeElement && document.activeElement.id === 'wgNote';
   if (!typing) box.innerHTML = list.map(widgetHTML).join('');
-  if (list.includes('clock') || list.includes('calendar')) clockTimer = setInterval(() => {
-    for (const [id, cls] of [['clock', 'clock'], ['calendar', 'cal']]) { const el = box.querySelector('.wg-' + cls); if (el) el.outerHTML = widgetHTML(id); }
-  }, 20000);
+  if (list.includes('clock') || list.includes('calendar')) {
+    const secs = ['analog', 'lcd'].includes(settings.clockStyle);   // these show seconds
+    let lastMin = -1;
+    clockTimer = setInterval(() => {
+      const now = new Date(), min = now.getMinutes();
+      const ck = box.querySelector('.wg-clock');
+      if (ck && (secs || min !== lastMin)) ck.outerHTML = widgetHTML('clock');
+      if (min !== lastMin) { const cal = box.querySelector('.wg-cal'); if (cal && lastMin !== -1) cal.outerHTML = widgetHTML('calendar'); lastMin = min; }
+    }, 1000);
+  }
   const key = list.includes('weather') && settings.weatherPlace ? JSON.stringify([settings.weatherPlace, settings.tempUnit]) : '';
   if (key !== wxKey) { wxKey = key; wxData = null; clearInterval(wxTimer); wxTimer = 0; if (key) { loadWeather(); wxTimer = setInterval(loadWeather, 20 * 60 * 1000); } }
 }
@@ -930,6 +974,7 @@ function renderSettings() {
         set('Icons only', 'Collapse the tab list to just site icons. Shortcut: ⌘⇧E / Ctrl+Shift+E.', toggle('verticalTabsCollapsed', s.verticalTabsCollapsed)) : ''}
       ${set('Widgets', 'Clock, weather, calendar and notes in a side bar. Weather uses Open-Meteo: only your city’s location is sent, and only while Weather is on.',
         `<div class="wg-picks">${WIDGET_LIST.map(([id, l]) => `<label class="wg-pick"><input type="checkbox" data-widget="${id}" ${(s.widgets || []).includes(id) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`)}
+      ${(s.widgets || []).includes('clock') ? set('Clock style', '', seg('clockStyle', CLOCK_STYLES, s.clockStyle || 'digital')) : ''}
       ${(s.widgets || []).length ? set('Where widgets go', s.tabLayout === 'left' || s.tabLayout === 'right'
           ? 'Above or below your tabs, or in their own bar on the other side, so both sides are open.' : 'With tabs on top, widgets get their own bar on the right. Put tabs on the left or right for more choices.',
         s.tabLayout === 'left' || s.tabLayout === 'right' ? seg('widgetsPlace', [['above', 'Above tabs'], ['below', 'Below tabs'], ['side', 'Other side']], s.widgetsPlace || 'below') : '') : ''}
