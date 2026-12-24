@@ -177,6 +177,7 @@ final class BrowserStore {
     /// can take screenshots of each one.
     func runTestSequence() {
         if ProcessInfo.processInfo.arguments.contains("-shots") { runScreenshotSequence(); return }
+        if ProcessInfo.processInfo.arguments.contains("-features") { runFeatureSequence(); return }
         guard ProcessInfo.processInfo.arguments.contains("-uitest") else { return }
         log.notice("TEST sequence start")
         let steps: [(Double, () -> Void)] = [
@@ -246,6 +247,24 @@ final class BrowserStore {
             await shot("7-settings")
             try? "finished".write(to: req, atomically: true, encoding: .utf8)
         }
+    }
+
+    /// 1.1 features on a timer (one step every 5 s from launch) so a script can screenshot each: -features
+    func runFeatureSequence() {
+        let steps: [() -> Void] = [
+            { self.closeOverlays += 1; self.newTab(privately: false); self.settings.widgets = StartWidget.allCases
+              if self.settings.weatherPlace == nil { self.settings.weatherPlace = Place(name: "St. Petersburg, Florida, US", lat: 27.77, lon: -82.64) }
+              self.settings.note = "Release 2.0.25\n[x] Sign Mac build\nUpdate website" },
+            { self.settings.clockStyle = .analog; self.settings.weatherStyle = .forecast; self.settings.calendarStyle = .week; self.settings.notesStyle = .checklist },
+            { self.settings.skin = .slick },
+            { self.settings.skin = .slickNight; self.settings.clockStyle = .flip; self.settings.notesStyle = .sticky },
+            { self.settings.skin = .slickRose; self.settings.clockStyle = .lcd; self.settings.weatherStyle = .big; self.settings.calendarStyle = .day; self.settings.notesStyle = .lined },
+            { self.settings.skin = .none; self.settings.clockStyle = .minimal; self.settings.weatherStyle = .compact; self.settings.calendarStyle = .month },
+            { self.requestedSheet = .ai },
+            { self.closeOverlays += 1 },
+            { self.requestedSheet = .settings },
+        ]
+        for (i, f) in steps.enumerated() { Task { @MainActor in try? await Task.sleep(for: .seconds(4 + 5 * Double(i))); f() } }
     }
 
     /// Hooks the build scripts use to check the app in the Simulator.
