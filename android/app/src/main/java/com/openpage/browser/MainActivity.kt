@@ -40,8 +40,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             val theme = store.settings.theme
-            LaunchedEffect(theme) { applyNightMode(theme) }
-            OpenPageTheme(theme) { BrowserScreen(store, pool) }
+            val skin = store.settings.skin
+            LaunchedEffect(theme, skin) { applyNightMode(if (skin != Skin.NONE) (if (skin.dark) AppTheme.DARK else AppTheme.LIGHT) else theme) }
+            OpenPageTheme(theme, store.settings.skin) { BrowserScreen(store, pool) }
         }
     }
 

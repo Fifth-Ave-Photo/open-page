@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.openpage.browser.AppTheme
 import com.openpage.browser.OpAccent
+import com.openpage.browser.Skin
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.lerp
 import com.openpage.browser.hostOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,9 +60,9 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 @Composable
-fun OpenPageTheme(theme: AppTheme, content: @Composable () -> Unit) {
-    val dark = when (theme) { AppTheme.SYSTEM -> isSystemInDarkTheme(); AppTheme.LIGHT -> false; AppTheme.DARK -> true }
-    val scheme = if (dark) darkColorScheme(
+fun OpenPageTheme(theme: AppTheme, skin: Skin = Skin.NONE, content: @Composable () -> Unit) {
+    val dark = if (skin != Skin.NONE) skin.dark else when (theme) { AppTheme.SYSTEM -> isSystemInDarkTheme(); AppTheme.LIGHT -> false; AppTheme.DARK -> true }
+    val scheme = if (skin != Skin.NONE) slickScheme(skin) else if (dark) darkColorScheme(
         primary = OpAccent, onPrimary = Color(0xFF06281C), primaryContainer = Color(0xFF0F3D2E), onPrimaryContainer = Color(0xFFB7F5DA),
         background = Color(0xFF121212), surface = Color(0xFF121212),
         surfaceContainerLowest = Color(0xFF0E0E0E), surfaceContainerLow = Color(0xFF1A1A1A), surfaceContainer = Color(0xFF1E1E1E),
@@ -154,3 +157,19 @@ fun FullScreen(
     }
 }
 
+
+/** Slick: glassy light surfaces washed with the skin's color (Night is the dark version). */
+fun slickScheme(k: Skin): ColorScheme {
+    val a = k.accent, t = k.tint
+    return if (k.dark) darkColorScheme(
+        primary = a, onPrimary = Color(0xFF06142A), primaryContainer = lerp(t, a, .35f), onPrimaryContainer = Color(0xFFDCE9FF),
+        background = t, surface = t,
+        surfaceContainerLowest = lerp(t, Color.Black, .25f), surfaceContainerLow = lerp(t, Color.White, .04f), surfaceContainer = lerp(t, Color.White, .07f),
+        surfaceContainerHigh = lerp(t, Color.White, .11f), surfaceContainerHighest = lerp(t, Color.White, .15f),
+    ) else lightColorScheme(
+        primary = a, onPrimary = Color.White, primaryContainer = lerp(t, a, .22f), onPrimaryContainer = lerp(a, Color.Black, .55f),
+        background = lerp(t, Color.White, .35f), surface = lerp(t, Color.White, .35f),
+        surfaceContainerLowest = Color.White, surfaceContainerLow = lerp(t, Color.White, .55f), surfaceContainer = lerp(t, Color.White, .2f),
+        surfaceContainerHigh = t, surfaceContainerHighest = lerp(t, a, .08f),
+    )
+}

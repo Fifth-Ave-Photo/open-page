@@ -70,6 +70,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openpage.browser.AppTheme
+import com.openpage.browser.AiProvider
+import com.openpage.browser.CalendarStyle
+import com.openpage.browser.ClockStyle
+import com.openpage.browser.NotesStyle
+import com.openpage.browser.Screen
+import com.openpage.browser.Skin
+import com.openpage.browser.TempUnit
+import com.openpage.browser.Weather
+import com.openpage.browser.WeatherStyle
+import com.openpage.browser.Widget
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.openpage.browser.Block
 import com.openpage.browser.BlockColor
 import com.openpage.browser.BrowserStore
@@ -244,7 +257,31 @@ fun SettingsScreen(store: BrowserStore, pool: WebPool, onClose: () -> Unit) {
             SectionLabel(stringResource(R.string.search))
             SettingRow(stringResource(R.string.search_engine), s.searchEngine.label) { pick = "engine" }
             SectionLabel(stringResource(R.string.appearance))
-            SettingRow(stringResource(R.string.theme), themeNames[s.theme]) { pick = "theme" }
+            SettingRow(stringResource(R.string.theme), if (s.skin != Skin.NONE) s.skin.label else themeNames[s.theme]) { pick = "theme" }
+            SettingRow("Skin", s.skin.label) { pick = "skin" }
+
+            SectionLabel("Start page widgets")
+            Widget.entries.forEach { w ->
+                SwitchRow(w.name.lowercase().replaceFirstChar { it.uppercase() }, w in s.widgets) { on ->
+                    store.updateSettings { st -> st.copy(widgets = Widget.entries.filter { x -> if (x == w) on else x in st.widgets }) } }
+            }
+            if (Widget.CLOCK in s.widgets) SettingRow("Clock style", s.clockStyle.label) { pick = "clock" }
+            if (Widget.WEATHER in s.widgets) {
+                SettingRow("Weather style", s.weatherStyle.label) { pick = "weather" }
+                SettingRow("Weather city", s.weatherPlace?.name ?: "Not set") { pick = "city" }
+                SettingRow("Temperature", mapOf(TempUnit.AUTO to "Automatic", TempUnit.C to "°C", TempUnit.F to "°F")[s.tempUnit]) { pick = "unit" }
+            }
+            if (Widget.CALENDAR in s.widgets) SettingRow("Calendar style", s.calendarStyle.label) { pick = "calendar" }
+            if (Widget.NOTES in s.widgets) SettingRow("Notes style", s.notesStyle.label) { pick = "notes" }
+            Footnote("Shown on new tabs. Weather uses Open-Meteo: only your city's location is sent, and only while Weather is on.")
+
+            SectionLabel("AI assistant")
+            SettingRow("AI assistant", if (s.aiProvider == AiProvider.NONE) "Set up with your own OpenAI, Anthropic, Gemini or compatible API key" else s.aiProvider.label + " · " + s.aiModel) {
+                onClose(); store.screen = Screen.AI }
+
+            SectionLabel("Developer")
+            SwitchRow("Web inspector", s.webInspector) { v -> store.updateSettings { it.copy(webInspector = v) } }
+            Footnote("Lets Chrome on a computer inspect pages in Open Page: connect with USB, turn on USB debugging, then open chrome://inspect. View page source is in the ⋮ menu.")
 
             SectionLabel(stringResource(R.string.blocks))
             SwitchRow(stringResource(R.string.use_blocks), s.blocksEnabled) { v -> store.updateSettings { it.copy(blocksEnabled = v) } }
@@ -289,6 +326,13 @@ fun SettingsScreen(store: BrowserStore, pool: WebPool, onClose: () -> Unit) {
             { v -> store.updateSettings { it.copy(searchEngine = v) } }, { pick = "" })
         "theme" -> ChoiceDialog(stringResource(R.string.theme), AppTheme.entries.map { it to themeNames.getValue(it) }, s.theme,
             { v -> store.updateSettings { it.copy(theme = v) } }, { pick = "" })
+        "skin" -> ChoiceDialog("Skin", Skin.entries.map { it to it.label }, s.skin, { v -> store.updateSettings { it.copy(skin = v) } }, { pick = "" })
+        "clock" -> ChoiceDialog("Clock style", ClockStyle.entries.map { it to it.label }, s.clockStyle, { v -> store.updateSettings { it.copy(clockStyle = v) } }, { pick = "" })
+        "weather" -> ChoiceDialog("Weather style", WeatherStyle.entries.map { it to it.label }, s.weatherStyle, { v -> store.updateSettings { it.copy(weatherStyle = v) } }, { pick = "" })
+        "calendar" -> ChoiceDialog("Calendar style", CalendarStyle.entries.map { it to it.label }, s.calendarStyle, { v -> store.updateSettings { it.copy(calendarStyle = v) } }, { pick = "" })
+        "notes" -> ChoiceDialog("Notes style", NotesStyle.entries.map { it to it.label }, s.notesStyle, { v -> store.updateSettings { it.copy(notesStyle = v) } }, { pick = "" })
+        "unit" -> ChoiceDialog("Temperature", listOf(TempUnit.AUTO to "Automatic", TempUnit.C to "°C", TempUnit.F to "°F"), s.tempUnit, { v -> store.updateSettings { it.copy(tempUnit = v) } }, { pick = "" })
+        "city" -> CityDialog(store) { pick = "" }
         "lang" -> ChoiceDialog(stringResource(R.string.translate_pages_to), Translator.languages, s.translateTo,
             { v -> store.updateSettings { it.copy(translateTo = v) } }, { pick = "" })
     }
@@ -298,6 +342,29 @@ fun SettingsScreen(store: BrowserStore, pool: WebPool, onClose: () -> Unit) {
         text = { Text(stringResource(R.string.signs_you_out)) },
         confirmButton = { TextButton(onClick = { confirmData = false; pool.clearAllWebsiteData() }) { Text(stringResource(R.string.clear_website_data), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { confirmData = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun CityDialog(store: BrowserStore, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(store.settings.weatherPlace?.name?.substringBefore(',') ?: "") }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Weather city") },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("City") }) },
+        confirmButton = { TextButton(enabled = !busy, onClick = {
+            if (name.isBlank()) { store.updateSettings { it.copy(weatherPlace = null) }; onDismiss(); return@TextButton }
+            busy = true
+            scope.launch {
+                val r = runCatching { Weather.findCity(name.trim()) }
+                busy = false
+                r.onSuccess { p -> if (p == null) Toast.makeText(ctx, "City not found", Toast.LENGTH_SHORT).show() else { store.updateSettings { it.copy(weatherPlace = p) }; onDismiss() } }
+                    .onFailure { Toast.makeText(ctx, "Couldn't reach the weather service", Toast.LENGTH_SHORT).show() }
+            }
+        }) { Text(if (busy) "…" else "Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

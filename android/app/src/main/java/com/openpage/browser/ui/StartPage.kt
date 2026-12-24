@@ -74,6 +74,10 @@ fun StartPage(store: BrowserStore, onSearch: () -> Unit) {
                 Spacer(Modifier.size(10.dp))
                 Text(stringResource(R.string.search_or_enter_address), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (!store.isPrivate && store.settings.widgets.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                StartWidgets(store, onSettings = { store.screen = com.openpage.browser.Screen.SETTINGS })
+            }
             if (!store.isPrivate) {
                 Spacer(Modifier.height(28.dp))
                 Text(stringResource(if (store.bookmarks.isEmpty()) R.string.suggested else R.string.favorites),

@@ -14,7 +14,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
-enum class Screen { TABS, BOOKMARKS, HISTORY, SETTINGS, BLOCKS, TRANSLATE }
+enum class Screen { TABS, BOOKMARKS, HISTORY, SETTINGS, BLOCKS, TRANSLATE, AI, SOURCE }
 
 /**
  * Everything the browser remembers: Blocks, tabs, bookmarks, history and settings.
@@ -53,6 +53,7 @@ class BrowserStore(private val ctx: Context) {
         }
         if (blocks.none { it.id == activeBlockId }) activeBlockId = blocks[0].id
         PageShield.setSettings(settings)
+        android.webkit.WebView.setWebContentsDebuggingEnabled(settings.webInspector || BuildConfig.DEBUG)
         if (visibleTabs.isEmpty()) newTab()
         if (activeTab == null) activeTabId = visibleTabs.firstOrNull()?.id
     }
@@ -99,6 +100,7 @@ class BrowserStore(private val ctx: Context) {
         if (n == settings) return
         settings = n
         PageShield.setSettings(n)
+        android.webkit.WebView.setWebContentsDebuggingEnabled(n.webInspector || BuildConfig.DEBUG)
         scheduleSave()
     }
 
@@ -237,6 +239,9 @@ class BrowserStore(private val ctx: Context) {
             "tabs" -> { debugTabQuery = null; activeTab?.let { web?.existing(it.id)?.takeSnapshot() }; screen = Screen.TABS }
             "tabsearch" -> { screen = Screen.TABS; debugTabQuery = u.getQueryParameter("q") }
             "settings" -> screen = Screen.SETTINGS
+            "ai" -> screen = Screen.AI
+            "widgets" -> updateSettings { it.copy(widgets = Widget.entries.toList(), weatherPlace = it.weatherPlace ?: Place("St. Petersburg, Florida, US", 27.77, -82.64)) }
+            "skin" -> updateSettings { it.copy(skin = enumOr(u.getQueryParameter("s"), Skin.SLICK)) }
             "closeblank" -> tabs.filter { it.url == null }.map { it.id }.forEach { if (tabs.size > 1) close(it) }
             "close" -> { debugTabQuery = null; closeOverlays++ }
             "private" -> { closeOverlays++; newTab(privately = true) }
