@@ -252,6 +252,11 @@ final class BrowserStore {
     private func runTest(_ name: String, _ q: (String) -> String?) {
         switch name {
         case "settings": requestedSheet = .settings
+        case "ai": requestedSheet = .ai
+        case "widgets": settings.widgets = StartWidget.allCases; if settings.weatherPlace == nil { settings.weatherPlace = Place(name: "St. Petersburg, Florida, US", lat: 27.77, lon: -82.64) }
+        case "skin": settings.skin = Skin(rawValue: q("s") ?? "") ?? .slick
+        case "style": if let c = q("clock").flatMap(ClockStyle.init) { settings.clockStyle = c }; if let n = q("notes").flatMap(NotesStyle.init) { settings.notesStyle = n }; if let w = q("weather").flatMap(WeatherStyle.init) { settings.weatherStyle = w }; if let c = q("calendar").flatMap(CalendarStyle.init) { settings.calendarStyle = c }
+        case "close": closeOverlays += 1
         case "tabs": requestedSheet = .tabs
         case "translate":
             if let t = activeTab { web.tab(t.id).translate(to: q("to") ?? "en") }

@@ -9,8 +9,8 @@ struct OpenPageApp: App {
         WindowGroup {
             BrowserView()
                 .environment(store)
-                .tint(.opAccent)
-                .preferredColorScheme(store.settings.theme.colorScheme)
+                .tint(store.settings.skin == .none ? .opAccent : store.settings.skin.accent)
+                .preferredColorScheme(store.settings.skin.colorScheme ?? store.settings.theme.colorScheme)
                 .onOpenURL { url in store.openExternal(url) }
                 .task {
                     ContentBlocker.shared.prepare()

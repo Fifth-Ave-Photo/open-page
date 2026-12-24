@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 enum BrowserSheet: String, Identifiable {
-    case bookmarks, history, settings, translate, blocks, tabs
+    case bookmarks, history, settings, translate, blocks, tabs, ai, source
     var id: String { rawValue }
 }
 
@@ -32,7 +32,7 @@ struct BrowserView: View {
                 }, sheet: $sheet)
             }
         }
-        .background(Color(.systemBackground))
+        .background(store.settings.skin == .none ? AnyShapeStyle(Color(.systemBackground)) : AnyShapeStyle(LinearGradient(colors: [store.settings.skin.tint.opacity(0.6), store.settings.skin.tint], startPoint: .top, endPoint: .bottom)))
         .overlay {
             if editing, let t = store.activeTab {
                 AddressEditor(initial: t.url?.absoluteString ?? "", onDone: { editing = false }) { url in
@@ -53,6 +53,8 @@ struct BrowserView: View {
             case .blocks: BlocksEditor()
             case .translate: if let t = store.activeTab { TranslateSheet(tab: store.web.tab(t.id)) }
             case .tabs: EmptyView()
+            case .ai: AiSheet(tab: store.activeTab.map { store.web.tab($0.id) })
+            case .source: if let t = store.activeTab { PageSourceView(tab: store.web.tab(t.id)) }
             }
         }
         .onAppear { store.onSettingsChange = { [weak store] in store?.web.reapplyShield() } }
@@ -116,7 +118,7 @@ struct BottomBar: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 2)
-        .background(.bar)
+        .background(store.settings.skin == .none ? AnyShapeStyle(.bar) : AnyShapeStyle(.ultraThinMaterial))
     }
 
     private func bar(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
@@ -169,6 +171,7 @@ struct BottomBar: View {
             Button { store.newTab(privately: false) } label: { Label("New Tab", systemImage: "plus.square") }
             Button { store.newTab(privately: true) } label: { Label("New Private Tab", systemImage: "eyeglasses") }
             Divider()
+            Button { sheet = .ai } label: { Label("AI Assistant", systemImage: "sparkles") }
             if state.url != nil {
                 Button { store.toggleBookmark(url: state.url, title: state.displayTitle) } label: {
                     store.isBookmarked(state.url) ? Label("Remove Bookmark", systemImage: "bookmark.slash") : Label("Add Bookmark", systemImage: "bookmark")
@@ -177,6 +180,7 @@ struct BottomBar: View {
                     Label(tab.translatedTo == nil ? LocalizedStringKey("Translate Page") : LocalizedStringKey("Translation"), systemImage: "translate")
                 }
                 Button { tab.webView.findInteraction?.presentFindNavigator(showingReplace: false) } label: { Label("Find on Page", systemImage: "doc.text.magnifyingglass") }
+                Button { sheet = .source } label: { Label("View Page Source", systemImage: "chevron.left.forwardslash.chevron.right") }
                 Button { tab.setDesktopSite(!tab.desktopSite) } label: {
                     Label(tab.desktopSite ? LocalizedStringKey("Request Mobile Site") : LocalizedStringKey("Request Desktop Site"), systemImage: tab.desktopSite ? "iphone" : "desktopcomputer")
                 }

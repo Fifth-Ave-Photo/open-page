@@ -34,7 +34,7 @@ final class WebTab: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelega
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
         webView.isFindInteractionEnabled = true
-        webView.isInspectable = true
+        webView.isInspectable = false   // follows Settings > Developer > Web Inspector (set by the pool)
         webView.scrollView.contentInsetAdjustmentBehavior = .always
         observers = [
             webView.observe(\.url, options: [.new]) { [weak self] w, _ in Task { @MainActor in self?.sync() } },
@@ -160,6 +160,7 @@ final class WebPool {
         cfg.upgradeKnownHostsToHTTPS = true
         let t = WebTab(id: id, configuration: cfg, isPrivate: priv)
         t.pool = self
+        t.webView.isInspectable = store?.settings.webInspector ?? false
         tabs[id] = t
         ContentBlocker.shared.whenReady { [weak self, weak t] _ in
             guard let self, let t else { return }
@@ -194,7 +195,10 @@ final class WebPool {
         if store?.shieldOn(for: url) ?? true { ucc.add(list) }
     }
 
-    func reapplyShield() { for t in tabs.values { applyShield(to: t, for: t.webView.url) } }
+    func reapplyShield() {
+        let inspect = store?.settings.webInspector ?? false
+        for t in tabs.values { applyShield(to: t, for: t.webView.url); if t.webView.isInspectable != inspect { t.webView.isInspectable = inspect } }
+    }
 
     func clearPrivateData() {
         let s = privateStore

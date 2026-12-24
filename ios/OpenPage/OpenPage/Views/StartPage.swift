@@ -43,6 +43,8 @@ struct StartPage: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 20)
 
+                if !store.isPrivate && !store.settings.widgets.isEmpty { StartWidgets() }
+
                 if !store.isPrivate {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(store.bookmarks.isEmpty ? LocalizedStringKey("Suggested") : LocalizedStringKey("Favorites")).font(.headline).padding(.horizontal, 24)

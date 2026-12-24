@@ -105,8 +105,33 @@ struct SettingsView: View {
                 Section("Appearance") {
                     Picker("Theme", selection: $store.settings.theme) {
                         ForEach(AppTheme.allCases) { Text($0.name).tag($0) }
+                    }.disabled(store.settings.skin != .none)
+                    Picker("Skin", selection: $store.settings.skin) {
+                        ForEach(Skin.allCases) { Text($0.name).tag($0) }
                     }
                 }
+                Section {
+                    ForEach(StartWidget.allCases) { w in
+                        Toggle(w.name, isOn: Binding(get: { store.settings.widgets.contains(w) }, set: { on in
+                            store.settings.widgets = StartWidget.allCases.filter { $0 == w ? on : store.settings.widgets.contains($0) } }))
+                    }
+                    if store.settings.widgets.contains(.clock) { Picker("Clock Style", selection: $store.settings.clockStyle) { ForEach(ClockStyle.allCases) { Text($0.name).tag($0) } } }
+                    if store.settings.widgets.contains(.weather) {
+                        Picker("Weather Style", selection: $store.settings.weatherStyle) { ForEach(WeatherStyle.allCases) { Text($0.name).tag($0) } }
+                        CityField()
+                        Picker("Temperature", selection: $store.settings.tempUnit) { ForEach(TempUnit.allCases) { Text($0.name).tag($0) } }
+                    }
+                    if store.settings.widgets.contains(.calendar) { Picker("Calendar Style", selection: $store.settings.calendarStyle) { ForEach(CalendarStyle.allCases) { Text($0.name).tag($0) } } }
+                    if store.settings.widgets.contains(.notes) { Picker("Notes Style", selection: $store.settings.notesStyle) { ForEach(NotesStyle.allCases) { Text($0.name).tag($0) } } }
+                } header: { Text("Start Page Widgets") } footer: { Text("Shown on new tabs. Weather uses Open-Meteo: only your city's location is sent, and only while Weather is on.") }
+                Section("AI Assistant") {
+                    NavigationLink { AiSetupView { } } label: {
+                        LabeledContent("AI Assistant", value: store.settings.aiProvider == .none ? "Off" : "\(store.settings.aiProvider.name) · \(store.settings.aiModel)")
+                    }
+                }
+                Section {
+                    Toggle("Web Inspector", isOn: $store.settings.webInspector)
+                } header: { Text("Developer") } footer: { Text("Lets Safari on a Mac inspect pages in Open Page: connect your iPhone, then use Safari's Develop menu. View Page Source is in the ⋯ menu.") }
                 Section {
                     Toggle("Use Blocks", isOn: $store.settings.blocksEnabled)
                     if store.settings.blocksEnabled { NavigationLink("Edit Blocks") { BlocksEditorList() } }
@@ -144,6 +169,24 @@ struct SettingsView: View {
                 Button("Clear Website Data", role: .destructive) { Task { await WebPool.clearAllWebsiteData() } }
             }
         }
+    }
+}
+
+struct CityField: View {
+    @Environment(BrowserStore.self) private var store
+    @State private var name = ""
+    @State private var note: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            TextField("Weather City", text: $name).submitLabel(.done).onSubmit {
+                let n = name.trimmingCharacters(in: .whitespaces)
+                if n.isEmpty { store.settings.weatherPlace = nil; note = nil; return }
+                Task { do { if let p = try await Weather.findCity(n) { store.settings.weatherPlace = p; name = p.name; note = nil } else { note = "City not found" } }
+                       catch { note = "Couldn't reach the weather service" } }
+            }
+            if let note { Text(note).font(.caption).foregroundStyle(.red) }
+        }
+        .onAppear { name = store.settings.weatherPlace?.name ?? "" }
     }
 }
 
