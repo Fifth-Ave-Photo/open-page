@@ -241,7 +241,7 @@ function applyBrowserColor(color, tint, theme) {
 const SKIN_VARS = ['--bg', '--bar', '--tab', '--tab-hover', '--field', '--line', '--panel', '--card'];
 function applySkin(sk, theme) {
   const b = document.body, root = document.documentElement;
-  b.classList.remove('skinned'); root.classList.remove('skinned'); root.style.removeProperty('--skin-grad');
+  b.classList.remove('skinned', 'skin-aero'); root.classList.remove('skinned'); root.style.removeProperty('--skin-grad');
   if (!sk || b.classList.contains('private')) return;
   for (const v of SKIN_VARS) b.style.removeProperty(v);
   const [c1, c2, c3] = sk.colors, light = theme === 'light';
@@ -256,12 +256,22 @@ function applySkin(sk, theme) {
   set('--line', light ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.10)');
   set('--panel', `color-mix(in srgb, ${c2} ${light ? 45 : 32}%, ${light ? '#f4f5f8' : '#14161b'})`);
   set('--card', `color-mix(in srgb, ${c2} ${light ? 30 : 22}%, ${light ? '#ffffff' : '#1f2229'})`);
+  if (sk.style === 'aero') {        // Slick: glossy white glass
+    b.classList.add('skin-aero');
+    set('--bar', 'rgba(255,255,255,.50)');
+    set('--tab', 'rgba(255,255,255,.35)');
+    set('--tab-hover', 'rgba(255,255,255,.65)');
+    set('--field', 'rgba(255,255,255,.85)');
+    set('--line', 'rgba(120,150,190,.22)');
+    set('--panel', 'rgba(246,250,254,.96)');
+    set('--card', '#ffffff');
+  }
 }
 function skinSwatches(s) {
   const skins = s.skins || {}, cur = skins[s.skin] ? s.skin : 'none';
   return `<div class="skins">` + Object.entries(skins).map(([id, k]) =>
     `<button class="skin-opt ${cur === id ? 'on' : ''}" data-set="skin" data-val="${id}" title="${esc(k.name)}">
-      <span class="skin-pv" style="background:linear-gradient(115deg, ${k.colors.join(', ')})"><i style="background:${k.accent}"></i></span>${esc(k.name)}</button>`).join('') +
+      <span class="skin-pv${k.style === 'aero' ? ' aero' : ''}" style="background:linear-gradient(115deg, ${k.colors.join(', ')})"><i style="background:${k.accent}"></i></span>${esc(k.name)}</button>`).join('') +
     `</div>`;
 }
 

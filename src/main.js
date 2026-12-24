@@ -407,7 +407,9 @@ const SKINS = {
   sky:      { name: 'Sky',      mode: 'light', colors: ['#dcefff', '#e4e6ff', '#f1e6ff'], accent: '#3b7cf5' },
   mint:     { name: 'Mint',     mode: 'light', colors: ['#dff8ec', '#d6f2ef', '#e3edff'], accent: '#14a38b' },
   lemonade: { name: 'Lemonade', mode: 'light', colors: ['#fff6cc', '#ffe9c7', '#ffdcdc'], accent: '#e07a10' },
-  lavender: { name: 'Lavender', mode: 'light', colors: ['#ece4ff', '#f5e6ff', '#ffe6f1'], accent: '#8b5cf6' }
+  lavender: { name: 'Lavender', mode: 'light', colors: ['#ece4ff', '#f5e6ff', '#ffe6f1'], accent: '#8b5cf6' },
+  // style 'aero': glossy white glass (shiny tabs and toolbar, soft blue glow) on top of the gradient.
+  slick:    { name: 'Slick',    mode: 'light', colors: ['#fdfeff', '#e4f0fb', '#cbe1f5'], accent: '#1f7ae0', style: 'aero' }
 };
 const activeSkin = () => SKINS[S('skin')] || null;
 const isHexColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
